@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+artifacts/
+.vitepress/cache/
+.vitepress/.temp/
+
+test-results/
+playwright-report/
