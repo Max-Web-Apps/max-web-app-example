@@ -35,6 +35,7 @@ a {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
   align-items: start;
   gap: 1rem;
+  margin-bottom: 1rem;
 }
 section {
   min-width: 0;
@@ -43,10 +44,17 @@ section {
   border: 1px solid light-dark(#c7cedc, #41485b);
   border-radius: 0.6rem;
 }
+.sections > section {
+  margin-bottom: 0;
+}
 .method-actions {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
   gap: 0.5rem;
+}
+.method-actions .action {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 label {
   display: block;
@@ -85,6 +93,8 @@ button:disabled {
   width: 100%;
   margin: 0;
   text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .result-card {
   min-width: 0;

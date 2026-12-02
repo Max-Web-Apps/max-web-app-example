@@ -37,6 +37,34 @@ test('all interactive categories except the journal have one result card', async
   await expect(journal.locator('#journal')).toBeAttached();
 });
 
+test('mobile method labels fit inside full-width buttons', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/max-web-app-example/?mock=1');
+  const methods = page.locator('.method-actions button[id]');
+  await expect(methods).toHaveCount(42);
+
+  for (const [width, fontSize] of [[320, 16], [390, 16], [430, 16], [390, 20]] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px`; }, fontSize);
+    const layout = await methods.evaluateAll(buttons => {
+      const failures = [];
+      for (const button of buttons) {
+        const bounds = button.getBoundingClientRect();
+        const group = button.closest('.method-actions')!.getBoundingClientRect();
+        const text = document.createRange();
+        text.selectNodeContents(button);
+        const fits = Array.from(text.getClientRects()).every(line =>
+          line.left >= bounds.left - 1 && line.right <= bounds.right + 1,
+        );
+        if (!fits || Math.abs(bounds.width - group.width) > 1) failures.push(button.id);
+      }
+      return { failures, pageWidth: document.documentElement.scrollWidth };
+    });
+    expect(layout.failures, `${width}px, шрифт ${fontSize}px`).toEqual([]);
+    expect(layout.pageWidth).toBeLessThanOrEqual(width);
+  }
+});
+
 test('the last action offers a keyboard jump to its card without changing the URL', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 620 });
   await page.goto('/max-web-app-example/?mock=1');
