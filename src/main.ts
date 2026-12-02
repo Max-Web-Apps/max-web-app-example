@@ -1,7 +1,7 @@
 import { createWebApp, supports, type MaxMethod } from '@mwa.js/bridge';
 import * as sdk from '@mwa.js/sdk';
 import type { Computed, MaxPlatform, MaxWebApp } from '@mwa.js/sdk';
-import { ActionResult, createActions, type Action } from './actions.js';
+import { ActionResult, createActions, type Action, type ManagerState } from './actions.js';
 import { createMockWebApp } from './mock.js';
 import './style.css';
 
@@ -18,6 +18,8 @@ let clicks = 0;
 const observations: (() => void)[] = [];
 const logs: string[] = [];
 const busy = new Set<string>();
+let managers: ManagerState = {};
+const pendingManagers = new WeakMap<MaxWebApp, Map<string, Promise<unknown>>>();
 let operations: {
   path: MaxMethod;
   action: Action;
@@ -98,15 +100,39 @@ function refresh() {
     platform: app.platform,
     version: app.version,
     deviceName: app.deviceName,
-    biometric: app.BiometricManager,
-    permissions: app.PermissionsManager,
-    nfc: { isInited: app.NfcManager?.isInited },
-    mock: mock?.state,
+    managers,
+    mock: mock && {
+      biometricAvailable: mock.state.biometricAvailable,
+      cameraAvailable: mock.state.cameraAvailable,
+      micAvailable: mock.state.micAvailable,
+      nfcAvailable: mock.state.nfcAvailable,
+      nfcEnabled: mock.state.nfcEnabled,
+    },
   } : { initialized: false });
   element<HTMLButtonElement>('refresh').disabled = !sdk.viewport.isSupported() || busy.has('refresh');
   element<HTMLButtonElement>('back-mock').disabled = !sdk.backButton.isVisible() || busy.has('back-mock');
   element<HTMLButtonElement>('cleanup').disabled = !app;
   element<HTMLButtonElement>('check-support').disabled = !app;
+}
+
+function runAction(id: string, action: () => unknown, session: number) {
+  const manager = id.split('.')[0];
+  if (!app || (manager !== 'BiometricManager' && manager !== 'PermissionsManager' && manager !== 'NfcManager')) {
+    return action();
+  }
+
+  // The Bridge facade is shared, so a new session must not join its previous pending init.
+  const pending = pendingManagers.get(app) ?? new Map<string, Promise<unknown>>();
+  pendingManagers.set(app, pending);
+  const previous = pending.get(manager);
+  const execute = () => session === generation ? action() : undefined;
+  const result = previous ? previous.then(execute, execute) : Promise.resolve().then(execute);
+  pending.set(manager, result);
+  const release = () => {
+    if (pending.get(manager) === result) pending.delete(manager);
+  };
+  void result.then(release, release);
+  return result;
 }
 
 async function run(id: string, action: () => unknown) {
@@ -117,7 +143,7 @@ async function run(id: string, action: () => unknown) {
   refresh();
 
   try {
-    const value = await action();
+    const value = await runAction(id, action, session);
     if (session === generation) report(id, value);
   } catch (error) {
     if (session === generation) report(id, error, true);
@@ -152,6 +178,7 @@ function observe<T>(source: Computed<T>, update: (value: T) => void) {
 function cleanup() {
   generation++;
   busy.clear();
+  managers = {};
   for (const output of document.querySelectorAll<HTMLElement>('.action-result')) {
     output.textContent = '';
     delete output.dataset.state;
@@ -183,7 +210,7 @@ function renderActions(webApp: MaxWebApp) {
   }
   const methods = element<HTMLSelectElement>('method');
   methods.replaceChildren();
-  const actions = Object.entries(createActions(webApp, read, subscribe, unsubscribe)) as [MaxMethod, Action][];
+  const actions = Object.entries(createActions(webApp, managers, read, subscribe, unsubscribe)) as [MaxMethod, Action][];
   operations = actions.map(([path, action]) => {
     const row = document.createElement('div');
     row.className = 'action';

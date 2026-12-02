@@ -26,12 +26,14 @@ type WebViewWindow = Window & {
   WebApp?: { sendEvent(name: string, json: string): void };
   WebViewHandler?: { postEvent(name: string, json: string): void };
   storageReads: StorageRead[];
+  permissionReads: string[];
 };
 
 function installWebView(page: Page) {
   return page.addInitScript(() => {
     const host = window as unknown as WebViewWindow;
     host.storageReads = [];
+    host.permissionReads = [];
     host.WebViewHandler = {
       postEvent(name, json) {
         if (name === 'WebAppGetViewportSize') {
@@ -43,6 +45,8 @@ function installWebView(page: Page) {
           }));
         } else if (name === 'WebAppDeviceStorageGetKey') {
           host.storageReads.push(JSON.parse(json) as StorageRead);
+        } else if (name === 'WebAppPermissionsGetInfo') {
+          host.permissionReads.push((JSON.parse(json) as { requestId: string }).requestId);
         }
       },
     };
@@ -146,6 +150,46 @@ test('reconnect discards a pending WebView result without unblocking a new reque
   await expect(result).toContainText(newValue);
   await expect(read).toBeEnabled();
   await expect(result).not.toContainText(oldValue);
+});
+
+test('a late manager reply cannot initialize the reconnected session', async ({ page }) => {
+  await installWebView(page);
+  await page.goto('/max-web-app-example/' + launchHash('android', signedData()));
+  await expect(page.locator('#viewport')).toHaveText('390 × 844');
+  const init = page.locator('[id="PermissionsManager.init"]');
+  const result = page.locator('[id="PermissionsManager.init-result"]');
+  const request = page.locator('[id="PermissionsManager.requestAccess"]');
+  const requestCount = () => page.evaluate(() => (window as unknown as WebViewWindow).permissionReads.length);
+  const reply = (index: number, granted: boolean) => page.evaluate(({ index, granted }) => {
+    const host = window as unknown as WebViewWindow;
+    const permission = {
+      available: true,
+      appAccessGranted: granted,
+      appAccessRequested: granted,
+      systemAccessGranted: granted,
+      systemAccessRequested: granted,
+    };
+    host.WebApp!.sendEvent('WebAppResult', JSON.stringify({
+      requestId: host.permissionReads[index],
+      camera: permission,
+      mic: permission,
+    }));
+  }, { index, granted });
+
+  await init.click();
+  await expect.poll(requestCount).toBe(1);
+  await page.locator('#connect').click();
+  await init.click();
+  await expect(result).toHaveText('Выполняется…');
+  await reply(0, true);
+  await expect.poll(requestCount).toBe(2);
+  await expect(result).toHaveText('Выполняется…');
+  await expect(request).toBeDisabled();
+  await expect(page.locator('#state')).not.toContainText('"appAccessGranted": true');
+
+  await reply(1, false);
+  await expect(result).toContainText('Камера: система — нет, MAX — нет');
+  await expect(request).toBeEnabled();
 });
 
 test('iframe parent messages and native back event', async ({ page }) => {

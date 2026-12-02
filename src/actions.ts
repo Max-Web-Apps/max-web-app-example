@@ -1,9 +1,11 @@
 import * as sdk from '@mwa.js/sdk';
 import type {
+  BiometryInfo,
   ImpactStyle,
   MaxMethod,
   MaxWebApp,
   MediaPermission,
+  NfcInfo,
   NotificationType,
   PermissionInfo,
   PermissionsInfo,
@@ -21,6 +23,12 @@ export interface Action {
   label: string;
   run(): unknown;
   ready?(): boolean;
+}
+
+export interface ManagerState {
+  biometric?: BiometryInfo;
+  permissions?: PermissionsInfo;
+  nfc?: NfcInfo;
 }
 
 function backVisibilityResult() {
@@ -75,6 +83,7 @@ function permissionsResult(data: PermissionsInfo) {
 
 export function createActions(
   app: MaxWebApp,
+  managers: ManagerState,
   read: (name: string) => string,
   subscribe: () => void,
   unsubscribe: () => void,
@@ -142,13 +151,9 @@ export function createActions(
     if (!text && !link) throw new Error('Введите текст или ссылку.');
     return text ? { text, ...(link ? { link } : {}) } : { link };
   };
-  const biomReady = () =>
-    Boolean(
-      app.BiometricManager?.isInited &&
-        app.BiometricManager.isBiometricAvailable,
-    );
-  const permissionsReady = () => Boolean(app.PermissionsManager?.isInited);
-  const nfcReady = () => Boolean(app.NfcManager?.isInited);
+  const biomReady = () => managers.biometric?.available === true;
+  const permissionsReady = () => managers.permissions !== undefined;
+  const nfcReady = () => managers.nfc !== undefined;
   return {
     'BackButton.show': {
       section: 'back',
@@ -312,6 +317,7 @@ export function createActions(
       label: 'Инициализировать биометрию',
       run: async () => {
         const data = await app.BiometricManager!.init!();
+        managers.biometric = data;
         return new ActionResult(
           data.available ? 'Биометрия доступна.' : 'Биометрия недоступна.',
           data,
@@ -326,6 +332,7 @@ export function createActions(
         const data = await app.BiometricManager!.requestAccess!(
           read('reason') || undefined,
         );
+        managers.biometric = data;
         return new ActionResult(
           data.accessGranted
             ? 'Доступ к биометрии предоставлен.'
@@ -337,12 +344,9 @@ export function createActions(
     'BiometricManager.authenticate': {
       section: 'biometric',
       label: 'Аутентифицировать',
-      ready: () =>
-        biomReady() &&
-        Boolean(
-          app.BiometricManager?.isAccessGranted &&
-            app.BiometricManager.isBiometricTokenSaved,
-        ),
+      ready: () => Boolean(
+        biomReady() && managers.biometric?.accessGranted && managers.biometric.tokenSaved,
+      ),
       run: async () => {
         const data = await app.BiometricManager!.authenticate!(
           read('reason') || undefined,
@@ -353,13 +357,15 @@ export function createActions(
     'BiometricManager.updateBiometricToken': {
       section: 'biometric',
       label: 'Сохранить / удалить токен',
-      ready: () =>
-        biomReady() && Boolean(app.BiometricManager?.isAccessGranted),
+      ready: () => biomReady() && managers.biometric?.accessGranted === true,
       run: async () => {
         const data = await app.BiometricManager!.updateBiometricToken!(
           read('token') || undefined,
           read('reason') || undefined,
         );
+        if (managers.biometric) {
+          managers.biometric = { ...managers.biometric, tokenSaved: data.status === 'updated' };
+        }
         return new ActionResult(
           data.status === 'updated'
             ? 'Биометрический токен сохранён.'
@@ -381,7 +387,11 @@ export function createActions(
     'PermissionsManager.init': {
       section: 'permissions',
       label: 'Инициализировать разрешения',
-      run: async () => permissionsResult(await app.PermissionsManager!.init!()),
+      run: async () => {
+        const data = await app.PermissionsManager!.init!();
+        managers.permissions = data;
+        return permissionsResult(data);
+      },
     },
     'PermissionsManager.requestAccess': {
       section: 'permissions',
@@ -397,6 +407,7 @@ export function createActions(
           names,
           read('permissions-reason') || undefined,
         );
+        managers.permissions = data;
         return permissionsResult(data);
       },
     },
@@ -425,6 +436,7 @@ export function createActions(
       label: 'Инициализировать NFC',
       run: async () => {
         const data = await app.NfcManager!.init!();
+        managers.nfc = data;
         let text = 'NFC недоступен.';
         if (data.available) {
           text = data.enabled ? 'NFC включён.' : 'NFC выключен.';
