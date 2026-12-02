@@ -33,18 +33,16 @@
         <button id="connect">Подключить / переподключить SDK</button>
         <button id="cleanup">Очистить сессию</button>
         <button id="inspect">Проверить окружение</button>
+        <details>
+          <summary>Состояние SDK и менеджеров</summary>
+          <pre id="state"></pre>
+        </details>
+        <details>
+          <summary>Параметры запуска</summary>
+          <pre id="launch"></pre>
+        </details>
         <label>Метод<select id="method"></select></label>
         <button id="check-support">Проверить поддержку</button>
-        <div data-result-details>
-          <details>
-            <summary>Состояние SDK и менеджеров</summary>
-            <pre id="state"></pre>
-          </details>
-          <details>
-            <summary>Параметры запуска</summary>
-            <pre id="launch"></pre>
-          </details>
-        </div>
       </section>
       <section id="mock-panel" data-results hidden>
         <h2>Имитация MAX</h2>
@@ -250,7 +248,7 @@
         </section>
       </div>
       <section id="journal-section">
-        <h2>Журнал команд</h2>
+        <h2>Журнал</h2>
         <details>
           <summary>История действий</summary>
           <button id="clear-journal">Очистить журнал</button>
@@ -261,14 +259,14 @@
     <template id="result-card-template">
       <div class="result-card">
         <div class="result-header">
-          <h3 tabindex="-1">Результат</h3>
+          <h3 tabindex="-1">Вывод</h3>
           <button type="button" class="clear-result" aria-disabled="true">Очистить</button>
         </div>
-        <output class="result-message"><span class="result-text">Пока нет результатов</span></output>
+        <output class="result-message"><span class="result-text">Пусто</span></output>
       </div>
     </template>
     <template id="result-jump-template">
-      <button type="button" class="result-jump">К результату ↓</button>
+      <button type="button" class="result-jump">К выводу ↓</button>
     </template>
     <script type="module" src="/src/main.ts"></script>
   </body>

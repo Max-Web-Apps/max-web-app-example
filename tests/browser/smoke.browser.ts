@@ -140,7 +140,7 @@ test('reconnect discards a pending WebView result without unblocking a new reque
   await page.locator('#connect').click();
   await expect(page.locator('#connection')).toHaveText('Подключено к MAX');
   await expect(read).toBeEnabled();
-  await expect(result).toHaveText('Пока нет результатов');
+  await expect(result).toHaveText('Пусто');
 
   await key.fill(newKey);
   await read.click();
@@ -190,12 +190,12 @@ test('a late reply cannot replace a newer action or restore a cleared card', asy
   await read.click();
   await expect(result).toHaveText('Выполняется…');
   await card.getByRole('button', { name: 'Очистить', exact: true }).click();
-  await expect(result).toHaveText('Пока нет результатов');
+  await expect(result).toHaveText('Пусто');
   await expect(read).toBeDisabled();
   await replyToRead(1, 'Ответ после очистки');
   await expect(journal).toContainText('Ответ после очистки');
   await expect(read).toBeEnabled();
-  await expect(result).toHaveText('Пока нет результатов');
+  await expect(result).toHaveText('Пусто');
 });
 
 test('a late manager reply cannot initialize the reconnected session', async ({ page }) => {

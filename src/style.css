@@ -140,9 +140,6 @@ button:disabled {
 .result-message[data-state='cancelled'] {
   color: light-dark(#79500c, #f8d48c);
 }
-[data-result-details] {
-  margin-top: 0.75rem;
-}
 summary {
   cursor: pointer;
 }

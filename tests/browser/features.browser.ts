@@ -20,13 +20,19 @@ test('all interactive categories except the journal have one result card', async
   for (const id of categories) {
     const card = page.locator(`#${id} > .result-card:last-child`);
     await expect(card).toHaveCount(1);
-    await expect(card.getByRole('heading', { name: 'Результат', level: 3 })).toBeVisible();
+    await expect(card.getByRole('heading', { name: 'Вывод', level: 3 })).toBeVisible();
     await expect(card.getByRole('button', { name: 'Очистить', exact: true })).toBeVisible();
     await expect(card.locator('output')).toHaveRole('status');
   }
 
   const journal = page.locator('#journal-section details');
+  await expect(page.locator('#journal-section').getByRole('heading', { name: 'Журнал', exact: true })).toBeVisible();
   await expect(page.locator('#journal-section .result-card')).toHaveCount(0);
+  const connection = page.locator('#connection-section');
+  await expect(connection.locator(':scope > details > summary')).toHaveText([
+    'Состояние SDK и менеджеров', 'Параметры запуска',
+  ]);
+  await expect(connection.locator('details + label select')).toHaveId('method');
   await expect(journal).toHaveJSProperty('open', false);
   await expect(journal.locator('#journal')).toBeAttached();
 });
@@ -39,8 +45,8 @@ test('the last action offers a keyboard jump to its card without changing the UR
   const write = category.getByRole('button', { name: 'Записать', exact: true });
   const read = category.getByRole('button', { name: 'Прочитать', exact: true });
   const result = category.locator('.result-text');
-  const jump = category.getByRole('button', { name: 'К результату ↓' });
-  const heading = category.getByRole('heading', { name: 'Результат', level: 3 });
+  const jump = category.getByRole('button', { name: 'К выводу ↓' });
+  const heading = category.getByRole('heading', { name: 'Вывод', level: 3 });
   await expect(clear).toBeDisabled();
   await write.click();
   await expect(result).toHaveText(/Записано/);
@@ -61,7 +67,7 @@ test('the last action offers a keyboard jump to its card without changing the UR
   await expect(clear).toBeFocused();
   await expect(clear).toBeDisabled();
   await expect(jump).toHaveCount(0);
-  await expect(result).toHaveText('Пока нет результатов');
+  await expect(result).toHaveText('Пусто');
 });
 
 test('complete client demo covers methods, managers, profiles and cleanup', async ({
@@ -106,7 +112,7 @@ test('complete client demo covers methods, managers, profiles and cleanup', asyn
   await expect(result('secure')).toHaveText(`Прочитано: «${secureKey}» = «${secureValue}».`);
   await expect(device).toHaveText(`Удалён ключ «${deviceKey}».`);
   await page.locator('#device .clear-result').click();
-  await expect(device).toHaveText('Пока нет результатов');
+  await expect(device).toHaveText('Пусто');
   await expect(result('secure')).toContainText(secureValue);
   await expect(page.locator('#journal')).toContainText(deviceKey);
 

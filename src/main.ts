@@ -36,7 +36,6 @@ function createResultCard(section: HTMLElement) {
   const output = card.querySelector('output')!;
   const text = card.querySelector('.result-text')!;
   const clearButton = card.querySelector('button')!;
-  const details = section.querySelector('[data-result-details]');
   const jumpButton = element<HTMLTemplateElement>('result-jump-template')
     .content.firstElementChild!.cloneNode(true) as HTMLButtonElement;
   let revision = 0;
@@ -46,7 +45,7 @@ function createResultCard(section: HTMLElement) {
 
   function clear() {
     revision++;
-    text.textContent = 'Пока нет результатов';
+    text.textContent = 'Пусто';
     delete output.dataset.state;
     clearButton.setAttribute('aria-disabled', 'true');
     jumpButton.remove();
@@ -55,7 +54,6 @@ function createResultCard(section: HTMLElement) {
   clearButton.onclick = () => {
     if (output.dataset.state) clear();
   };
-  if (details) card.append(details);
   section.append(card);
   return {
     clear,
