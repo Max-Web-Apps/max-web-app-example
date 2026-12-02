@@ -11,6 +11,7 @@
     <main>
       <h1>MAX Mini Apps SDK</h1>
       <p id="connection" role="status">Подключение…</p>
+      <p id="mock-link" hidden><a href="?mock=1">Открыть в режиме имитации MAX</a></p>
       <p><span id="platform">—</span> · <span id="user">—</span></p>
       <nav aria-label="Возможности">
         <a href="#back">Кнопка «Назад»</a>
@@ -29,9 +30,18 @@
         <label
           >Target origin iframe<input id="target-origin" type="url" value=""
         /></label>
-        <button id="connect">Инициализировать / повторить init</button
-        ><button id="cleanup">Очистить сессию</button
-        ><button id="inspect">Проверить окружение</button>
+        <div class="action">
+          <button id="connect">Подключить / переподключить SDK</button>
+          <output id="connect-result" for="connect" class="action-result" role="status"></output>
+        </div>
+        <div class="action">
+          <button id="cleanup">Очистить сессию</button>
+          <output id="cleanup-result" for="cleanup" class="action-result" role="status"></output>
+        </div>
+        <div class="action">
+          <button id="inspect">Проверить окружение</button>
+          <output id="inspect-result" for="inspect" class="action-result" role="status"></output>
+        </div>
         <details>
           <summary>Состояние SDK и менеджеров</summary>
           <pre id="state"></pre>
@@ -40,8 +50,11 @@
           <summary>Параметры запуска</summary>
           <pre id="launch"></pre>
         </details>
-        <label>Метод<select id="method"></select></label
-        ><button id="check-support">Проверить supports</button>
+        <label>Метод<select id="method"></select></label>
+        <div class="action">
+          <button id="check-support">Проверить поддержку</button>
+          <output id="check-support-result" for="check-support" class="action-result" role="status"></output>
+        </div>
       </section>
       <section id="mock-panel" hidden>
         <h2>Имитация MAX</h2>
@@ -56,19 +69,26 @@
           >Версия<input id="mock-version" type="text" value="26.20.0"
         /></label>
         <p>Применение профиля сбрасывает mock-состояние и хранилища.</p>
-        <button id="apply-mock">Применить / сбросить mock</button>
+        <div class="action">
+          <button id="apply-mock">Применить / сбросить профиль</button>
+          <output id="apply-mock-result" for="apply-mock" class="action-result" role="status"></output>
+        </div>
         <label
           >Следующий асинхронный результат<select id="outcome">
-            <option value="success">success</option>
-            <option value="cancel">cancel</option>
-            <option value="error">error</option>
+            <option value="success">Успех</option>
+            <option value="cancel">Отмена</option>
+            <option value="error">Ошибка</option>
           </select></label
         ><label
           >Код ошибки<input
             id="error-code"
             type="text"
             value="client.demo.refused" /></label
-        ><button id="next-result">Задать следующий результат</button>
+        >
+        <div class="action">
+          <button id="next-result">Задать следующий результат</button>
+          <output id="next-result-result" for="next-result" class="action-result" role="status"></output>
+        </div>
         <label
           ><input type="checkbox" id="biometric-available" checked />Биометрия
           доступна</label
@@ -94,21 +114,24 @@
             Состояние <span id="back-state">—</span>. Нажатий
             <span id="clicks">0</span>
           </p>
-          <button id="back-mock" hidden>Имитировать «Назад»</button>
+          <div class="action">
+            <button id="back-mock" hidden>Имитировать «Назад»</button>
+            <output id="back-mock-result" for="back-mock" class="action-result" role="status"></output>
+          </div>
           <div id="back-actions" class="method-actions"></div>
-          <pre id="back-result" role="status"></pre>
         </section>
         <section id="viewport-section">
           <h2>Размеры и запуск</h2>
           <p id="viewport">—</p>
-          <button id="refresh">Обновить размеры</button>
+          <div class="action">
+            <button id="refresh">Обновить размеры</button>
+            <output id="refresh-result" for="refresh" class="action-result" role="status"></output>
+          </div>
           <div id="viewport-actions" class="method-actions"></div>
-          <pre id="viewport-result" role="status"></pre>
         </section>
         <section id="closing">
           <h2>Подтверждение закрытия</h2>
           <div id="closing-actions" class="method-actions"></div>
-          <pre id="closing-result" role="status"></pre>
         </section>
         <section id="links">
           <h2>Ссылки и файлы</h2>
@@ -128,23 +151,20 @@
             >Имя файла<input id="file-name" type="text" value="demo.pdf"
           /></label>
           <div id="links-actions" class="method-actions"></div>
-          <pre id="links-result" role="status"></pre>
         </section>
         <section id="contact">
           <h2>Контакт</h2>
           <div id="contact-actions" class="method-actions"></div>
-          <pre id="contact-result" role="status"></pre>
         </section>
         <section id="qr">
           <h2>QR-код</h2>
           <label
-            >Выбор файла<select id="file-select">
-              <option value="true">true</option>
-              <option value="false">false</option>
+            >Источник QR-кода<select id="file-select">
+              <option value="true">Камера или файл</option>
+              <option value="false">Только камера</option>
             </select></label
           >
           <div id="qr-actions" class="method-actions"></div>
-          <pre id="qr-result" role="status"></pre>
         </section>
         <section id="sharing">
           <h2>Шеринг</h2>
@@ -156,8 +176,8 @@
           ><label>Ссылка<input id="share-link" type="url" value="" /></label
           ><label
             >Режим MAX<select id="share-mode">
-              <option value="text">text</option>
-              <option value="message">message</option>
+              <option value="text">Текст или ссылка</option>
+              <option value="message">Сообщение MAX</option>
             </select></label
           ><label>mid<input id="mid" type="text" value="" /></label
           ><label
@@ -167,7 +187,6 @@
             </select></label
           >
           <div id="sharing-actions" class="method-actions"></div>
-          <pre id="sharing-result" role="status"></pre>
         </section>
         <section id="device">
           <h2>DeviceStorage</h2>
@@ -177,7 +196,6 @@
             >Значение<input id="device-value" type="text" value="Демо"
           /></label>
           <div id="device-actions" class="method-actions"></div>
-          <pre id="device-result" role="status"></pre>
         </section>
         <section id="secure">
           <h2>SecureStorage</h2>
@@ -187,7 +205,6 @@
             >Значение<input id="secure-value" type="text" value="Демо"
           /></label>
           <div id="secure-actions" class="method-actions"></div>
-          <pre id="secure-result" role="status"></pre>
         </section>
         <section id="biometric">
           <h2>Биометрия</h2>
@@ -203,15 +220,14 @@
               value="demo-token"
           /></label>
           <div id="biometric-actions" class="method-actions"></div>
-          <pre id="biometric-result" role="status"></pre>
         </section>
         <section id="permissions-section">
           <h2>Камера и микрофон</h2>
           <label
             >Разрешения<select id="permissions">
-              <option value="camera">camera</option>
-              <option value="mic">mic</option>
-              <option value="both">both</option>
+              <option value="camera">Камера</option>
+              <option value="mic">Микрофон</option>
+              <option value="both">Камера и микрофон</option>
             </select></label
           ><label
             >Причина<input
@@ -220,7 +236,6 @@
               value="Проверка возможностей SDK"
           /></label>
           <div id="permissions-actions" class="method-actions"></div>
-          <pre id="permissions-result" role="status"></pre>
         </section>
         <section id="haptics">
           <h2>Тактильная отдача</h2>
@@ -245,7 +260,6 @@
             </select></label
           >
           <div id="haptics-actions" class="method-actions"></div>
-          <pre id="haptics-result" role="status"></pre>
         </section>
         <section id="nfc">
           <h2>NFC</h2>
@@ -256,19 +270,22 @@
               value="demo-tag"
           /></label>
           <div id="nfc-actions" class="method-actions"></div>
-          <pre id="nfc-result" role="status"></pre>
         </section>
         <section id="screen">
           <h2>Экран</h2>
           <div id="screen-actions" class="method-actions"></div>
-          <pre id="screen-result" role="status"></pre>
         </section>
       </div>
       <section>
-        <h2>Результаты</h2>
-        <pre id="result" role="status"></pre>
-        <button id="clear-journal">Очистить журнал</button>
-        <pre id="journal"></pre>
+        <details>
+          <summary>Журнал команд</summary>
+          <div class="action">
+            <button id="clear-journal">Очистить журнал</button>
+            <output id="clear-journal-result" for="clear-journal" class="action-result" role="status"></output>
+          </div>
+          <pre id="result"></pre>
+          <pre id="journal"></pre>
+        </details>
       </section>
     </main>
     <script type="module" src="/src/main.ts"></script>

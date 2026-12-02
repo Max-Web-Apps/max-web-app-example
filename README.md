@@ -1,8 +1,8 @@
 # max-web-app-example
 
-TypeScript-демо для [mwa.js](https://github.com/Max-Web-Apps/mwa.js). Оно показывает клиентские методы SDK и менеджеры Bridge, а также результаты вызовов. Откройте [демо с имитацией MAX](https://max-web-apps.github.io/max-web-app-example/?mock=1) или добавьте [HTTPS-адрес демо](https://max-web-apps.github.io/max-web-app-example/) в настройки бота MAX.
+TypeScript-демо для [mwa.js](https://github.com/Max-Web-Apps/mwa.js). Оно показывает клиентские методы SDK и менеджеры Bridge: данные, статус или ошибка отображаются под кнопкой вызова. Подробные ответы доступны в сворачиваемом журнале. Откройте [демо с имитацией MAX](https://max-web-apps.github.io/max-web-app-example/?mock=1) или добавьте [HTTPS-адрес демо](https://max-web-apps.github.io/max-web-app-example/) в настройки бота MAX.
 
-Для запуска из исходников установите Node.js 24 и выполните `npm ci`, затем `npm run dev`. Откройте адрес, напечатанный Vite, и добавьте `?mock=1`. Демо подключает `@mwa.js/sdk` из публичного npm. В режиме имитации можно менять платформу, версию клиента, доступность функций и результат следующей операции.
+Для запуска из исходников установите Node.js 24 и выполните `npm ci`, затем `npm run dev`. Откройте адрес, напечатанный Vite, и добавьте `?mock=1`. Демо подключает `@mwa.js/sdk` и `@mwa.js/bridge` из публичного npm. В режиме имитации можно менять платформу, версию клиента, доступность функций и результат следующей операции.
 
 Команда `npm run check` запускает сборку, проверку типов, линтер и тесты mock. Для браузерных сценариев выполните `npx playwright install chromium` и `npm run test:browser` после сборки.
 

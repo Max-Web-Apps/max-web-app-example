@@ -15,7 +15,8 @@
     "check": "npm run build && npm run typecheck && npm run lint && npm test"
   },
   "dependencies": {
-    "@mwa.js/sdk": "^0.1.0"
+    "@mwa.js/bridge": "^1.0.0",
+    "@mwa.js/sdk": "^1.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",

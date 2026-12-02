@@ -20,13 +20,23 @@ describe('playground client mock', () => {
   });
   it('uses one-shot errors and cancellation without mutating storage on failure', async () => {
     const mock = createMockWebApp();
+    const storage = mock.webApp.DeviceStorage!;
     mock.nextResult('error', 'client.fixture.refused');
-    await expect(
-      mock.webApp.DeviceStorage!.setItem!('key', 'value'),
-    ).rejects.toMatchObject({ error: { code: 'client.fixture.refused' } });
-    await expect(
-      mock.webApp.DeviceStorage!.getItem!('key'),
-    ).rejects.toBeDefined();
+    const write = expect(storage.setItem!('key', 'value')).rejects.toMatchObject({
+      error: { code: 'client.fixture.refused' },
+    });
+    mock.nextResult('error', 'client.fixture.share_refused');
+    const share = expect(
+      mock.webApp.shareContent!({ text: 'hello' }),
+    ).rejects.toMatchObject({ error: { code: 'client.fixture.share_refused' } });
+    mock.nextResult('cancel', 'client.fixture.ignored');
+    const cancel = expect(storage.setItem!('key', 'value')).rejects.toMatchObject({
+      error: { code: 'client.demo.cancelled' },
+    });
+    await Promise.all([write, share, cancel]);
+    await expect(storage.getItem!('key')).rejects.toMatchObject({
+      error: { code: 'client.storage.not_found' },
+    });
     mock.nextResult('cancel', 'client.fixture.refused');
     await expect(mock.webApp.shareContent!({ text: 'hello' })).resolves.toEqual(
       { status: 'cancelled' },

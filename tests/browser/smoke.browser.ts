@@ -1,15 +1,60 @@
 import { createHmac } from 'node:crypto';
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
+
+const firstName = 'Проверка + & = %';
 
 function signedData() {
-  const entries = [
+  const entries: [string, string][] = [
     ['auth_date', String(Math.floor(Date.now() / 1000))],
     ['query_id', 'fixture-query'],
-    ['user', '{"id":9223372036854775807,"first_name":"Проверка + & = %","username":null}'],
+    ['user', `{"id":9223372036854775807,"first_name":${JSON.stringify(firstName)},"username":null}`],
   ];
   const check = entries.map(([key, value]) => key + '=' + value).join('\n');
   const secret = createHmac('sha256', 'WebAppData').update('fixture-token').digest();
-  return [...entries, ['hash', createHmac('sha256', secret).update(check).digest('hex')]].map(([key, value]) => encodeURIComponent(key!) + '=' + encodeURIComponent(value!)).join('&');
+  entries.push(['hash', createHmac('sha256', secret).update(check).digest('hex')]);
+  return entries
+    .map(([key, value]) => encodeURIComponent(key) + '=' + encodeURIComponent(value))
+    .join('&');
+}
+
+interface StorageRead {
+  key: string;
+  requestId: string;
+}
+
+type WebViewWindow = Window & {
+  WebApp?: { sendEvent(name: string, json: string): void };
+  WebViewHandler?: { postEvent(name: string, json: string): void };
+  storageReads: StorageRead[];
+};
+
+function installWebView(page: Page) {
+  return page.addInitScript(() => {
+    const host = window as unknown as WebViewWindow;
+    host.storageReads = [];
+    host.WebViewHandler = {
+      postEvent(name, json) {
+        if (name === 'WebAppGetViewportSize') {
+          const { requestId } = JSON.parse(json) as { requestId: string };
+          host.WebApp!.sendEvent('WebAppResult', JSON.stringify({
+            requestId,
+            width: '390',
+            height: '844',
+          }));
+        } else if (name === 'WebAppDeviceStorageGetKey') {
+          host.storageReads.push(JSON.parse(json) as StorageRead);
+        }
+      },
+    };
+  });
+}
+
+function launchHash(platform: 'android' | 'web', raw: string) {
+  return '#' + new URLSearchParams({
+    WebAppData: raw,
+    WebAppPlatform: platform,
+    WebAppVersion: '26.20.0',
+  });
 }
 
 test('mock lifecycle and ordinary browser', async ({ page }) => {
@@ -20,36 +65,87 @@ test('mock lifecycle and ordinary browser', async ({ page }) => {
   await page.getByRole('button', { name: 'Показать «Назад»', exact: true }).click();
   await expect(page.locator('#back-state')).toHaveText('Видна');
   await page.locator('#back-mock').click();
-  await expect(page.locator('#result')).toContainText('Получено нажатие');
+  await expect(page.locator('#back-mock-result')).toHaveText(/нажати|назад/i);
+  await expect(page.locator('#clicks')).toHaveText('1');
   await page.goto('/max-web-app-example/');
   await expect(page.locator('#connection')).toContainText('?mock=1');
+  const mockLink = page.locator('#mock-link a');
+  await expect(mockLink).toBeVisible();
+  await expect(mockLink).toHaveAttribute('href', '?mock=1');
   expect(vendor).toEqual([]);
 });
 
 test('own native transport and raw launch data', async ({ page }) => {
   const vendor: string[] = [];
   page.on('request', request => { if (request.url().includes('max-web-app.js')) vendor.push(request.url()); });
-  await page.addInitScript(() => {
-    const host = window as unknown as {
-      WebApp?: { sendEvent(name: string, json: string): void };
-      WebViewHandler?: { postEvent(name: string, json: string): void };
-    };
-    host.WebViewHandler = {
-      postEvent(name, json) {
-        const request = JSON.parse(json);
-        if (name === 'WebAppGetViewportSize') {
-          host.WebApp!.sendEvent('WebAppResult', JSON.stringify({ requestId: request.requestId, width: '390', height: '844' }));
-        }
-      },
-    };
-  });
+  await installWebView(page);
   const raw = signedData();
-  await page.goto('/max-web-app-example/#' + new URLSearchParams({ WebAppData: raw, WebAppPlatform: 'android', WebAppVersion: '26.20.0' }));
+  await page.goto('/max-web-app-example/' + launchHash('android', raw));
   await expect(page.locator('#connection')).toHaveText('Подключено к MAX');
-  await expect(page.locator('#viewport')).toContainText('390');
+  await expect(page.locator('#viewport')).toHaveText('390 × 844');
+  await page.locator('#refresh').click();
+  await expect(page.locator('#refresh-result')).toHaveText('390 × 844');
+  await page.locator('#getViewportSize').click();
+  await expect(page.locator('#getViewportSize-result')).toHaveText('390 × 844');
+  await expect(page.locator('#user')).toHaveText(firstName);
   await expect(page.locator('#launch')).toContainText('922337203685477');
+  await expect(page.locator('#launch')).toContainText(raw);
   await expect(page.locator('#validate')).toHaveCount(0);
   expect(vendor).toEqual([]);
+});
+
+test('reconnect discards a pending WebView result without unblocking a new request', async ({
+  page,
+}) => {
+  await installWebView(page);
+  await page.goto('/max-web-app-example/' + launchHash('android', signedData()));
+  await expect(page.locator('#viewport')).toHaveText('390 × 844');
+  const read = page.locator('[id="DeviceStorage.getItem"]');
+  const result = page.locator('[id="DeviceStorage.getItem-result"]');
+  const key = page.locator('#device-key');
+  const busy = /выполня/i;
+  const oldKey = 'Старый ключ';
+  const newKey = 'Новый ключ';
+  const oldValue = 'Запоздалый ответ';
+  const newValue = 'Актуальный ответ + & = %';
+  const requestedKeys = () => page.evaluate(() =>
+    (window as unknown as WebViewWindow).storageReads.map(({ key }) => key),
+  );
+  const reply = (index: number, value: string) => page.evaluate(
+    ({ index, value }) => {
+      const host = window as unknown as WebViewWindow;
+      const { requestId, key } = host.storageReads[index]!;
+      host.WebApp!.sendEvent('WebAppResult', JSON.stringify({ requestId, key, value }));
+    },
+    { index, value },
+  );
+
+  await key.fill(oldKey);
+  await read.click();
+  await expect.poll(requestedKeys).toEqual([oldKey]);
+  await expect(read).toBeDisabled();
+  await expect(result).toHaveText(busy);
+  await expect(page.locator('[id="DeviceStorage.setItem"]')).toBeEnabled();
+
+  await page.locator('#connect').click();
+  await expect(page.locator('#connection')).toHaveText('Подключено к MAX');
+  await expect(read).toBeEnabled();
+  await expect(result).not.toHaveText(busy);
+
+  await key.fill(newKey);
+  await read.click();
+  await expect.poll(requestedKeys).toEqual([oldKey, newKey]);
+  await reply(0, oldValue);
+  await expect(read).toBeDisabled();
+  await expect(result).toHaveText(busy);
+  await expect(page.locator('#result')).not.toContainText(oldValue);
+  await expect(page.locator('#journal')).not.toContainText(oldValue);
+
+  await reply(1, newValue);
+  await expect(result).toContainText(newKey);
+  await expect(result).toContainText(newValue);
+  await expect(read).toBeEnabled();
+  await expect(result).not.toContainText(oldValue);
 });
 
 test('iframe parent messages and native back event', async ({ page }) => {
@@ -58,7 +154,7 @@ test('iframe parent messages and native back event', async ({ page }) => {
     const response = await route.fetch({ url: route.request().url().replace('https://miniapp.test', 'http://127.0.0.1:5183') });
     await route.fulfill({ response });
   });
-  const app = 'https://miniapp.test/max-web-app-example/#' + new URLSearchParams({ WebAppData: raw, WebAppPlatform: 'web', WebAppVersion: '26.20.0' });
+  const app = 'https://miniapp.test/max-web-app-example/' + launchHash('web', raw);
   await page.route('https://web.max.ru/sdk-fixture', route => route.fulfill({
     contentType: 'text/html',
     body: '<iframe src="' + app.replaceAll('&', '&amp;') + '"></iframe><script>window.addEventListener("message", e => { const d = JSON.parse(e.data); if(d.type === "WebAppGetViewportSize") e.source.postMessage(JSON.stringify({type:"WebAppResult",requestId:d.requestId,width:"800",height:"600"}), e.origin); if(d.type === "WebAppSetupBackButton") e.source.postMessage(JSON.stringify({type:"WebAppBackButtonPressed"}), e.origin); });</script>',
@@ -66,7 +162,8 @@ test('iframe parent messages and native back event', async ({ page }) => {
   await page.goto('https://web.max.ru/sdk-fixture');
   const frame = page.frameLocator('iframe');
   await expect(frame.locator('#connection')).toHaveText('Подключено к MAX');
-  await expect(frame.locator('#viewport')).toContainText('800');
+  await expect(frame.locator('#viewport')).toHaveText('800 × 600');
   await frame.getByRole('button', { name: 'Показать «Назад»', exact: true }).click();
-  await expect(frame.locator('#result')).toContainText('Получено нажатие');
+  await expect(frame.locator('#back-state')).toHaveText('Видна');
+  await expect(frame.locator('#clicks')).toHaveText('1');
 });

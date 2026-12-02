@@ -1,11 +1,20 @@
 import * as sdk from '@mwa.js/sdk';
 import type {
+  ImpactStyle,
   MaxMethod,
   MaxWebApp,
-  ImpactStyle,
-  NotificationType,
   MediaPermission,
-} from '@mwa.js/sdk';
+  NotificationType,
+  PermissionInfo,
+  PermissionsInfo,
+} from '@mwa.js/bridge';
+
+export class ActionResult {
+  constructor(
+    readonly text: string,
+    readonly data?: unknown,
+  ) {}
+}
 
 export interface Action {
   section: string;
@@ -13,6 +22,57 @@ export interface Action {
   run(): unknown;
   ready?(): boolean;
 }
+
+function backVisibilityResult() {
+  const isVisible = sdk.backButton.isVisible();
+  return new ActionResult(
+    isVisible ? 'Кнопка «Назад» показана.' : 'Кнопка «Назад» скрыта.',
+    { isVisible },
+  );
+}
+
+function closingResult() {
+  const isConfirmationEnabled = sdk.closingBehavior.isConfirmationEnabled();
+  return new ActionResult(
+    isConfirmationEnabled
+      ? 'Подтверждение закрытия включено.'
+      : 'Подтверждение закрытия выключено.',
+    { isConfirmationEnabled },
+  );
+}
+
+function brightnessResult(data: { maxBrightness: boolean }) {
+  return new ActionResult(
+    data.maxBrightness
+      ? 'Включена максимальная яркость.'
+      : 'Яркость восстановлена.',
+    data,
+  );
+}
+
+function screenCaptureResult(data: { isScreenCaptureEnabled: boolean }) {
+  return new ActionResult(
+    data.isScreenCaptureEnabled
+      ? 'Захват экрана разрешён.'
+      : 'Захват экрана запрещён.',
+    data,
+  );
+}
+
+function permissionStatus(permission: PermissionInfo) {
+  if (!permission.available) return 'недоступно';
+  const system = permission.systemAccessGranted ? 'да' : 'нет';
+  const app = permission.appAccessGranted ? 'да' : 'нет';
+  return `система — ${system}, MAX — ${app}`;
+}
+
+function permissionsResult(data: PermissionsInfo) {
+  return new ActionResult(
+    `Камера: ${permissionStatus(data.camera)}; микрофон: ${permissionStatus(data.mic)}.`,
+    data,
+  );
+}
+
 export function createActions(
   app: MaxWebApp,
   read: (name: string) => string,
@@ -24,6 +84,58 @@ export function createActions(
     if (!value.trim()) throw new Error('Заполните поле ' + name);
     return value;
   };
+  const storageActions = (
+    section: 'device' | 'secure',
+    storage: typeof sdk.deviceStorage,
+  ) => ({
+    setItem: {
+      section,
+      label: 'Записать',
+      run: async () => {
+        const key = required(`${section}-key`);
+        const value = read(`${section}-value`);
+        const result = await storage.setItem(key, value);
+        return new ActionResult(`Записано: «${key}» = «${value}».`, {
+          ...result,
+          key,
+          value,
+        });
+      },
+    },
+    getItem: {
+      section,
+      label: 'Прочитать',
+      run: async () => {
+        const key = required(`${section}-key`);
+        const data = await storage.getItem(key);
+        return new ActionResult(
+          `Прочитано: «${data.key}» = «${data.value}».`,
+          data,
+        );
+      },
+    },
+    removeItem: {
+      section,
+      label: 'Удалить ключ',
+      run: async () => {
+        const key = required(`${section}-key`);
+        const result = await storage.removeItem(key);
+        return new ActionResult(`Удалён ключ «${key}».`, {
+          ...result,
+          key,
+          value: null,
+        });
+      },
+    },
+    clear: {
+      section,
+      label: 'Очистить хранилище',
+      run: async () =>
+        new ActionResult('Хранилище очищено.', await storage.clear()),
+    },
+  });
+  const deviceStorage = storageActions('device', sdk.deviceStorage);
+  const secureStorage = storageActions('secure', sdk.secureStorage);
   const share = () => {
     const text = read('share-text');
     const link = read('share-link');
@@ -41,47 +153,83 @@ export function createActions(
     'BackButton.show': {
       section: 'back',
       label: 'Показать «Назад»',
-      run: () => sdk.backButton.show(),
+      run: () => {
+        sdk.backButton.show();
+        return backVisibilityResult();
+      },
     },
     'BackButton.hide': {
       section: 'back',
       label: 'Скрыть «Назад»',
-      run: () => sdk.backButton.hide(),
+      run: () => {
+        sdk.backButton.hide();
+        return backVisibilityResult();
+      },
     },
     'BackButton.onClick': {
       section: 'back',
       label: 'Подписаться',
-      run: subscribe,
+      run: () => {
+        subscribe();
+        return new ActionResult('Подписка на кнопку «Назад» включена.', {
+          subscribed: true,
+        });
+      },
     },
     'BackButton.offClick': {
       section: 'back',
       label: 'Отписаться',
-      run: unsubscribe,
+      run: () => {
+        unsubscribe();
+        return new ActionResult('Подписка на кнопку «Назад» отключена.', {
+          subscribed: false,
+        });
+      },
     },
     getViewportSize: {
       section: 'viewport',
-      label: 'Прямой getViewportSize',
-      run: () => app.getViewportSize!(),
+      label: 'Запросить размеры через Bridge',
+      run: async () => {
+        const data = await app.getViewportSize!();
+        return new ActionResult(`${data.width} × ${data.height}`, data);
+      },
     },
     getLaunchContext: {
       section: 'viewport',
       label: 'Контекст запуска',
-      run: () => app.getLaunchContext!(),
+      run: async () => {
+        const data = await app.getLaunchContext!();
+        return new ActionResult(
+          data.entryPoint === 'tabbar'
+            ? 'Запуск с панели вкладок.'
+            : 'Обычный запуск.',
+          data,
+        );
+      },
     },
     requestContact: {
       section: 'contact',
       label: 'Запросить контакт',
-      run: () => sdk.requestContact(),
+      run: async () => {
+        const data = await sdk.requestContact();
+        return new ActionResult(`Телефон: ${data.phone}`, data);
+      },
     },
     enableClosingConfirmation: {
       section: 'closing',
       label: 'Включить подтверждение',
-      run: () => sdk.enableClosingConfirmation(),
+      run: () => {
+        sdk.closingBehavior.enableConfirmation();
+        return closingResult();
+      },
     },
     disableClosingConfirmation: {
       section: 'closing',
       label: 'Выключить подтверждение',
-      run: () => sdk.disableClosingConfirmation(),
+      run: () => {
+        sdk.closingBehavior.disableConfirmation();
+        return closingResult();
+      },
     },
     openLink: {
       section: 'links',
@@ -124,81 +272,67 @@ export function createActions(
     openCodeReader: {
       section: 'qr',
       label: 'Открыть сканер',
-      run: () => sdk.openCodeReader(read('file-select') === 'true'),
+      run: async () => {
+        const data = await sdk.qrScanner.open(read('file-select') === 'true');
+        return new ActionResult(`Содержимое QR-кода: ${data.value}`, data);
+      },
     },
     requestScreenMaxBrightness: {
       section: 'screen',
       label: 'Максимальная яркость',
-      run: () => app.requestScreenMaxBrightness!(),
+      run: async () => brightnessResult(await app.requestScreenMaxBrightness!()),
     },
     restoreScreenBrightness: {
       section: 'screen',
       label: 'Восстановить яркость',
-      run: () => app.restoreScreenBrightness!(),
+      run: async () => brightnessResult(await app.restoreScreenBrightness!()),
     },
     'ScreenCapture.enableScreenCapture': {
       section: 'screen',
       label: 'Разрешить захват экрана',
-      run: () => app.ScreenCapture!.enableScreenCapture!(),
+      run: async () =>
+        screenCaptureResult(await app.ScreenCapture!.enableScreenCapture!()),
     },
     'ScreenCapture.disableScreenCapture': {
       section: 'screen',
       label: 'Запретить захват экрана',
-      run: () => app.ScreenCapture!.disableScreenCapture!(),
+      run: async () =>
+        screenCaptureResult(await app.ScreenCapture!.disableScreenCapture!()),
     },
-    'DeviceStorage.setItem': {
-      section: 'device',
-      label: 'Записать',
-      run: () =>
-        sdk.deviceStorage.setItem(required('device-key'), read('device-value')),
-    },
-    'DeviceStorage.getItem': {
-      section: 'device',
-      label: 'Прочитать',
-      run: () => sdk.deviceStorage.getItem(required('device-key')),
-    },
-    'DeviceStorage.removeItem': {
-      section: 'device',
-      label: 'Удалить ключ',
-      run: () => sdk.deviceStorage.removeItem(required('device-key')),
-    },
-    'DeviceStorage.clear': {
-      section: 'device',
-      label: 'Очистить хранилище',
-      run: () => sdk.deviceStorage.clear(),
-    },
-    'SecureStorage.setItem': {
-      section: 'secure',
-      label: 'Записать',
-      run: () =>
-        sdk.secureStorage.setItem(required('secure-key'), read('secure-value')),
-    },
-    'SecureStorage.getItem': {
-      section: 'secure',
-      label: 'Прочитать',
-      run: () => sdk.secureStorage.getItem(required('secure-key')),
-    },
-    'SecureStorage.removeItem': {
-      section: 'secure',
-      label: 'Удалить ключ',
-      run: () => sdk.secureStorage.removeItem(required('secure-key')),
-    },
-    'SecureStorage.clear': {
-      section: 'secure',
-      label: 'Очистить хранилище',
-      run: () => sdk.secureStorage.clear(),
-    },
+    'DeviceStorage.setItem': deviceStorage.setItem,
+    'DeviceStorage.getItem': deviceStorage.getItem,
+    'DeviceStorage.removeItem': deviceStorage.removeItem,
+    'DeviceStorage.clear': deviceStorage.clear,
+    'SecureStorage.setItem': secureStorage.setItem,
+    'SecureStorage.getItem': secureStorage.getItem,
+    'SecureStorage.removeItem': secureStorage.removeItem,
+    'SecureStorage.clear': secureStorage.clear,
     'BiometricManager.init': {
       section: 'biometric',
       label: 'Инициализировать биометрию',
-      run: () => app.BiometricManager!.init!(),
+      run: async () => {
+        const data = await app.BiometricManager!.init!();
+        return new ActionResult(
+          data.available ? 'Биометрия доступна.' : 'Биометрия недоступна.',
+          data,
+        );
+      },
     },
     'BiometricManager.requestAccess': {
       section: 'biometric',
       label: 'Запросить доступ',
       ready: biomReady,
-      run: () =>
-        app.BiometricManager!.requestAccess!(read('reason') || undefined),
+      run: async () => {
+        const data = await app.BiometricManager!.requestAccess!(
+          read('reason') || undefined,
+        );
+        return new ActionResult(
+          data.accessGranted
+            ? 'Доступ к биометрии предоставлен.'
+            : 'Доступ к биометрии не предоставлен.',
+          data,
+        );
+      },
     },
     'BiometricManager.authenticate': {
       section: 'biometric',
@@ -209,75 +343,121 @@ export function createActions(
           app.BiometricManager?.isAccessGranted &&
             app.BiometricManager.isBiometricTokenSaved,
         ),
-      run: () =>
-        app.BiometricManager!.authenticate!(read('reason') || undefined),
+      run: async () => {
+        const data = await app.BiometricManager!.authenticate!(
+          read('reason') || undefined,
+        );
+        return new ActionResult('Биометрическая аутентификация пройдена.', data);
+      },
     },
     'BiometricManager.updateBiometricToken': {
       section: 'biometric',
       label: 'Сохранить / удалить токен',
       ready: () =>
         biomReady() && Boolean(app.BiometricManager?.isAccessGranted),
-      run: () =>
-        app.BiometricManager!.updateBiometricToken!(
+      run: async () => {
+        const data = await app.BiometricManager!.updateBiometricToken!(
           read('token') || undefined,
           read('reason') || undefined,
-        ),
+        );
+        return new ActionResult(
+          data.status === 'updated'
+            ? 'Биометрический токен сохранён.'
+            : 'Биометрический токен удалён.',
+          data,
+        );
+      },
     },
     'BiometricManager.openSettings': {
       section: 'biometric',
       label: 'Настройки биометрии',
       ready: biomReady,
-      run: () => app.BiometricManager!.openSettings!(),
+      run: async () =>
+        new ActionResult(
+          'Открыты настройки биометрии.',
+          await app.BiometricManager!.openSettings!(),
+        ),
     },
     'PermissionsManager.init': {
       section: 'permissions',
       label: 'Инициализировать разрешения',
-      run: () => app.PermissionsManager!.init!(),
+      run: async () => permissionsResult(await app.PermissionsManager!.init!()),
     },
     'PermissionsManager.requestAccess': {
       section: 'permissions',
       label: 'Запросить разрешения',
       ready: permissionsReady,
-      run: () => {
+      run: async () => {
         const value = read('permissions');
         const names:
           | MediaPermission
           | readonly [MediaPermission, ...MediaPermission[]] =
           value === 'both' ? ['camera', 'mic'] : (value as MediaPermission);
-        return app.PermissionsManager!.requestAccess!(
+        const data = await app.PermissionsManager!.requestAccess!(
           names,
           read('permissions-reason') || undefined,
         );
+        return permissionsResult(data);
       },
     },
     'PermissionsManager.openMaxSettings': {
       section: 'permissions',
       label: 'Настройки MAX',
       ready: permissionsReady,
-      run: () => app.PermissionsManager!.openMaxSettings!(),
+      run: async () =>
+        new ActionResult(
+          'Открыты настройки MAX.',
+          await app.PermissionsManager!.openMaxSettings!(),
+        ),
     },
     'PermissionsManager.openSystemSettings': {
       section: 'permissions',
       label: 'Настройки ОС',
       ready: permissionsReady,
-      run: () => app.PermissionsManager!.openSystemSettings!(),
+      run: async () =>
+        new ActionResult(
+          'Открыты настройки ОС.',
+          await app.PermissionsManager!.openSystemSettings!(),
+        ),
     },
     'NfcManager.init': {
       section: 'nfc',
       label: 'Инициализировать NFC',
-      run: () => app.NfcManager!.init!(),
+      run: async () => {
+        const data = await app.NfcManager!.init!();
+        let text = 'NFC недоступен.';
+        if (data.available) {
+          text = data.enabled ? 'NFC включён.' : 'NFC выключен.';
+          if (data.accessRevoked) text += ' Доступ к NFC отозван.';
+        }
+        return new ActionResult(text, data);
+      },
     },
     'NfcManager.openSystemSettings': {
       section: 'nfc',
       label: 'Настройки NFC',
       ready: nfcReady,
-      run: () => app.NfcManager!.openSystemSettings!(),
+      run: async () =>
+        new ActionResult(
+          'Открыты настройки NFC.',
+          await app.NfcManager!.openSystemSettings!(),
+        ),
     },
     'NfcManager.emulateNfcTag': {
       section: 'nfc',
       label: 'Эмуляция / остановка NFC',
       ready: nfcReady,
-      run: () => app.NfcManager!.emulateNfcTag!(read('nfctag') || undefined),
+      run: async () => {
+        const data = await app.NfcManager!.emulateNfcTag!(
+          read('nfctag') || undefined,
+        );
+        return new ActionResult(
+          data.status === 'scanned'
+            ? 'NFC-метка считана.'
+            : 'Эмуляция NFC остановлена.',
+          data,
+        );
+      },
     },
     'HapticFeedback.impactOccurred': {
       section: 'haptics',

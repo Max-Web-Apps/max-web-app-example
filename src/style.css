@@ -72,6 +72,33 @@ button:enabled {
 button:disabled {
   opacity: 0.5;
 }
+.action + .action,
+.action + .method-actions {
+  margin-top: 0.5rem;
+}
+.action-result {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.action-result:not(:empty) {
+  padding: 0.45rem 0.65rem;
+  border-inline-start: 0.2rem solid currentColor;
+  border-radius: 0.25rem;
+  background: light-dark(#fff, #282c3b);
+}
+.action-result[data-state='success'] {
+  color: light-dark(#135c32, #9be4b4);
+}
+.action-result[data-state='error'] {
+  color: light-dark(#9e211c, #ffaeaa);
+}
+.action-result[data-state='cancelled'] {
+  color: light-dark(#79500c, #f8d48c);
+}
+summary {
+  cursor: pointer;
+}
 :focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;

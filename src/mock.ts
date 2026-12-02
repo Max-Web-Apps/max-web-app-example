@@ -4,7 +4,7 @@ import type {
   BiometryInfo,
   PermissionsInfo,
   MediaPermission,
-} from '@mwa.js/sdk';
+} from '@mwa.js/bridge';
 
 export function createMockWebApp(
   platform: MaxPlatform = 'android',
@@ -25,8 +25,7 @@ export function createMockWebApp(
     cameraAvailable: true,
     micAvailable: true,
   };
-  let outcome = 'success';
-  let errorCode = 'client.demo.refused';
+  let nextOutcome: { outcome: string; errorCode: string } | undefined;
   let token: string | undefined;
   const biometric: BiometryInfo = {
     available: true,
@@ -50,19 +49,22 @@ export function createMockWebApp(
   const fail = (code: string): never => {
     throw { error: { code } };
   };
-  const response = async <T>(value: T): Promise<T> => {
-    const selected = outcome;
-    outcome = 'success';
+  const takeOutcome = async () => {
+    const selected = nextOutcome;
+    nextOutcome = undefined;
     await new Promise((resolve) => setTimeout(resolve, 120));
-    if (selected !== 'success') fail(errorCode);
+    return selected;
+  };
+  const response = async <T>(value: T): Promise<T> => {
+    const selected = await takeOutcome();
+    if (selected?.outcome === 'cancel') fail('client.demo.cancelled');
+    if (selected && selected.outcome !== 'success') fail(selected.errorCode);
     return value;
   };
   const interactive = async () => {
-    const selected = outcome;
-    outcome = 'success';
-    await new Promise((resolve) => setTimeout(resolve, 120));
-    if (selected === 'error') fail(errorCode);
-    return selected === 'cancel' ? ('cancelled' as const) : ('shared' as const);
+    const selected = await takeOutcome();
+    if (selected?.outcome === 'error') fail(selected.errorCode);
+    return selected?.outcome === 'cancel' ? 'cancelled' : 'shared';
   };
   const requireBiometric = () => {
     if (!state.biometricInited) fail('client.biometry.not_inited');
@@ -331,8 +333,7 @@ export function createMockWebApp(
     webApp,
     state,
     nextResult(value: string, code: string) {
-      outcome = value;
-      errorCode = code;
+      nextOutcome = { outcome: value, errorCode: code };
     },
     pressBack() {
       for (const callback of [...listeners]) callback();
