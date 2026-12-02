@@ -33,6 +33,7 @@ a {
 .sections {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  align-items: start;
   gap: 1rem;
 }
 section {
@@ -42,12 +43,10 @@ section {
   border: 1px solid light-dark(#c7cedc, #41485b);
   border-radius: 0.6rem;
 }
-.sections > section {
-  display: flex;
-  flex-direction: column;
-}
-.sections .method-actions {
-  padding-bottom: 1rem;
+.method-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.5rem;
 }
 label {
   display: block;
@@ -79,9 +78,13 @@ button:enabled {
 button:disabled {
   opacity: 0.5;
 }
-.action + .action,
 .action + .method-actions {
-  margin-top: 0.5rem;
+  margin-top: 0.75rem;
+}
+.method-actions button[id] {
+  width: 100%;
+  margin: 0;
+  text-align: start;
 }
 .result-card {
   min-width: 0;
@@ -90,9 +93,6 @@ button:disabled {
   border: 1px solid light-dark(#c7cedc, #41485b);
   border-radius: 0.5rem;
   background: light-dark(#fff, #222533);
-}
-.sections .result-card {
-  margin-top: auto;
 }
 .result-header {
   display: flex;
@@ -105,18 +105,27 @@ button:disabled {
 .result-header h3 {
   margin: 0;
   font-size: 1rem;
+  scroll-margin-block: 0.75rem;
 }
 .clear-result {
   margin: 0;
 }
-.result-message,
-.result-action {
+.clear-result[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: default;
+}
+.result-jump {
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  color: light-dark(#2659b8, #9bbdff);
+  background: transparent;
+  font-size: 0.875rem;
+  text-decoration: underline;
+}
+.result-message {
   display: block;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-.result-action {
-  margin-bottom: 0.25rem;
 }
 .result-message[data-state] {
   padding-inline-start: 0.65rem;

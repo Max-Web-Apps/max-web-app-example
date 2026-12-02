@@ -96,7 +96,7 @@ test('own native transport and raw launch data', async ({ page }) => {
   await expect(viewport).toHaveText('390 × 844');
   await page.locator('#getViewportSize').click();
   await expect(viewport).toHaveText('390 × 844');
-  await expect(page.locator('#viewport-section .result-action')).toHaveText('Запросить размеры через Bridge');
+  await expect(page.locator('#viewport-section output')).toHaveText('390 × 844');
   await expect(page.locator('#user')).toHaveText(firstName);
   await expect(page.locator('#launch')).toContainText('922337203685477');
   await expect(page.locator('#launch')).toContainText(raw);
@@ -163,7 +163,6 @@ test('a late reply cannot replace a newer action or restore a cleared card', asy
   const read = page.locator('[id="DeviceStorage.getItem"]');
   const write = page.locator('[id="DeviceStorage.setItem"]');
   const card = page.locator('#device .result-card');
-  const action = card.locator('.result-action');
   const result = card.locator('.result-text');
   const journal = page.locator('#journal');
   const replyToRead = (index: number, value: string) => page.evaluate(({ index, value }) => {
@@ -174,10 +173,9 @@ test('a late reply cannot replace a newer action or restore a cleared card', asy
 
   await read.click();
   await expect(read).toBeDisabled();
-  await expect(action).toHaveText('Прочитать');
+  await expect(card.locator('output')).toHaveText('Выполняется…');
   await write.click();
   await expect(write).toBeDisabled();
-  await expect(action).toHaveText('Записать');
   await expect(result).toHaveText('Выполняется…');
   await page.evaluate(() => {
     const host = window as unknown as WebViewWindow;
@@ -187,14 +185,12 @@ test('a late reply cannot replace a newer action or restore a cleared card', asy
   await expect(result).toHaveText('Записано: «demo:key» = «Демо».');
   await replyToRead(0, 'Позднее чтение');
   await expect(journal).toContainText('Позднее чтение');
-  await expect(action).toHaveText('Записать');
-  await expect(result).toHaveText('Записано: «demo:key» = «Демо».');
+  await expect(card.locator('output')).toHaveText('Записано: «demo:key» = «Демо».');
 
   await read.click();
   await expect(result).toHaveText('Выполняется…');
   await card.getByRole('button', { name: 'Очистить', exact: true }).click();
   await expect(result).toHaveText('Пока нет результатов');
-  await expect(action).toBeHidden();
   await expect(read).toBeDisabled();
   await replyToRead(1, 'Ответ после очистки');
   await expect(journal).toContainText('Ответ после очистки');

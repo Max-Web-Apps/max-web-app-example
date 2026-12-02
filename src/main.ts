@@ -32,37 +32,44 @@ type WriteResult = (text: string, state: ResultState) => void;
 function createResultCard(section: HTMLElement) {
   const template = element<HTMLTemplateElement>('result-card-template');
   const card = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+  const heading = card.querySelector('h3')!;
   const output = card.querySelector('output')!;
-  const action = card.querySelector<HTMLElement>('.result-action')!;
   const text = card.querySelector('.result-text')!;
   const clearButton = card.querySelector('button')!;
   const details = section.querySelector('[data-result-details]');
+  const jumpButton = element<HTMLTemplateElement>('result-jump-template')
+    .content.firstElementChild!.cloneNode(true) as HTMLButtonElement;
   let revision = 0;
+  card.id = section.id + '-result-card';
+  jumpButton.setAttribute('aria-controls', card.id);
+  jumpButton.onclick = () => heading.focus();
 
   function clear() {
     revision++;
-    action.hidden = true;
-    action.textContent = '';
     text.textContent = 'Пока нет результатов';
     delete output.dataset.state;
-    for (const disclosure of details?.querySelectorAll('details[open]') ?? []) {
-      disclosure.removeAttribute('open');
-    }
+    clearButton.setAttribute('aria-disabled', 'true');
+    jumpButton.remove();
   }
 
-  clearButton.onclick = clear;
+  clearButton.onclick = () => {
+    if (output.dataset.state) clear();
+  };
   if (details) card.append(details);
   section.append(card);
   return {
     clear,
-    start(label: string): WriteResult {
+    start(trigger?: HTMLElement): WriteResult {
       const current = ++revision;
+      if (trigger) {
+        const anchor = trigger instanceof HTMLInputElement ? trigger.labels?.[0] ?? trigger : trigger;
+        anchor.after(jumpButton);
+      }
       return (message, state) => {
         if (revision !== current) return;
-        action.textContent = label;
-        action.hidden = false;
         text.textContent = message;
         output.dataset.state = state;
+        clearButton.setAttribute('aria-disabled', 'false');
       };
     },
   };
@@ -131,7 +138,7 @@ function report(label: string, write: WriteResult, value: unknown, failed = fals
 
 function reportResult(id: string, value: unknown, failed = false) {
   const label = actionLabel(id);
-  report(label, resultCard(id).start(label), value, failed);
+  report(label, resultCard(id).start(element(id)), value, failed);
 }
 
 function refresh() {
@@ -186,11 +193,11 @@ function runAction(id: string, action: () => unknown, session: number) {
   return result;
 }
 
-async function run(id: string, action: () => unknown) {
+async function run(id: string, action: () => unknown, interactive = true) {
   if (busy.has(id)) return;
   const session = generation;
   const label = actionLabel(id);
-  const write = resultCard(id).start(label);
+  const write = resultCard(id).start(interactive ? element(id) : undefined);
   busy.add(id);
   write('Выполняется…', 'pending');
   refresh();
@@ -221,7 +228,7 @@ function subscribe() {
     // The mock button reports the same event through its own action.
     if (busy.has('back-mock')) return;
     const label = 'Нажатие «Назад»';
-    report(label, resultCard('back-mock').start(label), backPressResult());
+    report(label, resultCard('back-mock').start(), backPressResult());
   });
 }
 
@@ -314,7 +321,7 @@ function connect() {
     }
     if (sdk.closingBehavior.isSupported()) sdk.closingBehavior.mount();
     refresh();
-    if (sdk.viewport.isSupported()) void run('refresh', updateViewport);
+    if (sdk.viewport.isSupported()) void run('refresh', updateViewport, false);
     return mode;
   } catch (error) {
     cleanup();
@@ -358,7 +365,6 @@ element('check-support').onclick = () => {
 element('clear-journal').onclick = () => {
   logs.length = 0;
   element('journal').textContent = '';
-  resultCard('clear-journal').start(actionLabel('clear-journal'))('Журнал очищен', 'success');
 };
 element('back-mock').hidden = !mockMode;
 element('back-mock').onclick = () => {

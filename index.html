@@ -249,7 +249,7 @@
           <div id="screen-actions" class="method-actions"></div>
         </section>
       </div>
-      <section id="journal-section" data-results>
+      <section id="journal-section">
         <h2>Журнал команд</h2>
         <details>
           <summary>История действий</summary>
@@ -261,14 +261,14 @@
     <template id="result-card-template">
       <div class="result-card">
         <div class="result-header">
-          <h3>Результат</h3>
-          <button type="button" class="clear-result">Очистить</button>
+          <h3 tabindex="-1">Результат</h3>
+          <button type="button" class="clear-result" aria-disabled="true">Очистить</button>
         </div>
-        <output class="result-message">
-          <strong class="result-action" hidden></strong>
-          <span class="result-text">Пока нет результатов</span>
-        </output>
+        <output class="result-message"><span class="result-text">Пока нет результатов</span></output>
       </div>
+    </template>
+    <template id="result-jump-template">
+      <button type="button" class="result-jump">К результату ↓</button>
     </template>
     <script type="module" src="/src/main.ts"></script>
   </body>
