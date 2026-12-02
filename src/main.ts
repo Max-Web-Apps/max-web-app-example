@@ -1,6 +1,6 @@
 import { createWebApp, supports, type MaxMethod } from '@mwa.js/bridge';
 import * as sdk from '@mwa.js/sdk';
-import type { Computed, MaxPlatform, MaxWebApp } from '@mwa.js/sdk';
+import type { MaxPlatform, MaxWebApp } from '@mwa.js/sdk';
 import { ActionResult, createActions, type Action, type ManagerState } from './actions.js';
 import { createMockWebApp } from './mock.js';
 import './style.css';
@@ -15,7 +15,6 @@ let dispose: (() => void) | undefined;
 let stopBack: (() => void) | undefined;
 let generation = 0;
 let clicks = 0;
-const observations: (() => void)[] = [];
 const logs: string[] = [];
 const busy = new Set<string>();
 let managers: ManagerState = {};
@@ -28,6 +27,61 @@ let operations: {
 }[] = [];
 
 type ResultState = 'pending' | 'success' | 'cancelled' | 'error';
+type WriteResult = (text: string, state: ResultState) => void;
+
+function createResultCard(section: HTMLElement) {
+  const template = element<HTMLTemplateElement>('result-card-template');
+  const card = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+  const output = card.querySelector('output')!;
+  const action = card.querySelector<HTMLElement>('.result-action')!;
+  const text = card.querySelector('.result-text')!;
+  const clearButton = card.querySelector('button')!;
+  const details = section.querySelector('[data-result-details]');
+  let revision = 0;
+
+  function clear() {
+    revision++;
+    action.hidden = true;
+    action.textContent = '';
+    text.textContent = 'Пока нет результатов';
+    delete output.dataset.state;
+    for (const disclosure of details?.querySelectorAll('details[open]') ?? []) {
+      disclosure.removeAttribute('open');
+    }
+  }
+
+  clearButton.onclick = clear;
+  if (details) card.append(details);
+  section.append(card);
+  return {
+    clear,
+    start(label: string): WriteResult {
+      const current = ++revision;
+      return (message, state) => {
+        if (revision !== current) return;
+        action.textContent = label;
+        action.hidden = false;
+        text.textContent = message;
+        output.dataset.state = state;
+      };
+    },
+  };
+}
+
+const cards = new Map(Array.from(
+  document.querySelectorAll<HTMLElement>('section[data-results]'),
+  section => [section, createResultCard(section)],
+));
+
+function resultCard(id: string) {
+  return cards.get(element(id).closest('section')!)!;
+}
+
+function actionLabel(id: string) {
+  const control = element(id);
+  const label = control instanceof HTMLInputElement ? control.labels?.[0]?.textContent : control.textContent;
+  return label?.replace(/\s+/g, ' ').trim() || id;
+}
 
 function format(value: unknown): string {
   if (value === undefined) return 'Команда отправлена';
@@ -38,19 +92,12 @@ function format(value: unknown): string {
   return JSON.stringify(value, null, 2) ?? String(value);
 }
 
-function setResult(id: string, text: string, state: ResultState) {
-  const output = element(id + '-result');
-  output.textContent = text;
-  output.dataset.state = state;
-}
-
 function log(name: string, value: unknown, state: ResultState = 'success') {
   const title = state === 'error' ? ' · Ошибка' : state === 'cancelled' ? ' · Отменено' : '';
   const line = `${new Date().toLocaleTimeString()} · ${name}${title}\n${format(value)}`;
   logs.unshift(line);
   logs.splice(50);
   element('journal').textContent = logs.join('\n\n');
-  element('result').textContent = line;
 }
 
 function clientErrorCode(value: unknown): string | undefined {
@@ -62,15 +109,14 @@ function clientErrorCode(value: unknown): string | undefined {
   }
 }
 
-function report(id: string, value: unknown, failed = false) {
-  const label = element(id).textContent ?? id;
+function report(label: string, write: WriteResult, value: unknown, failed = false) {
   const code = clientErrorCode(value);
   const status = value && typeof value === 'object' && 'status' in value ? value.status : undefined;
   if (status === 'cancelled' || (code && /(?:^|[._])(?:cancelled|canceled|cancel)$/i.test(code))) {
-    setResult(id, 'Отменено' + (code ? ` · ${code}` : ''), 'cancelled');
+    write('Отменено' + (code ? ` · ${code}` : ''), 'cancelled');
     log(label, value, 'cancelled');
   } else if (failed) {
-    setResult(id, `Ошибка: ${code ?? (value instanceof Error ? value.message : format(value))}`, 'error');
+    write(`Ошибка: ${code ?? (value instanceof Error ? value.message : format(value))}`, 'error');
     log(label, value, 'error');
   } else {
     const text = value instanceof ActionResult
@@ -78,9 +124,14 @@ function report(id: string, value: unknown, failed = false) {
       : status === 'shared'
         ? 'Отправлено'
         : status === 'downloading' ? 'Загрузка началась' : format(value);
-    setResult(id, text, 'success');
+    write(text, 'success');
     log(label, value instanceof ActionResult ? value.data ?? value.text : value);
   }
+}
+
+function reportResult(id: string, value: unknown, failed = false) {
+  const label = actionLabel(id);
+  report(label, resultCard(id).start(label), value, failed);
 }
 
 function refresh() {
@@ -138,15 +189,17 @@ function runAction(id: string, action: () => unknown, session: number) {
 async function run(id: string, action: () => unknown) {
   if (busy.has(id)) return;
   const session = generation;
+  const label = actionLabel(id);
+  const write = resultCard(id).start(label);
   busy.add(id);
-  setResult(id, 'Выполняется…', 'pending');
+  write('Выполняется…', 'pending');
   refresh();
 
   try {
     const value = await runAction(id, action, session);
-    if (session === generation) report(id, value);
+    if (session === generation) report(label, write, value);
   } catch (error) {
-    if (session === generation) report(id, error, true);
+    if (session === generation) report(label, write, error, true);
   } finally {
     if (session === generation) {
       busy.delete(id);
@@ -165,28 +218,25 @@ function subscribe() {
   unsubscribe();
   stopBack = sdk.backButton.onClick(() => {
     clicks++;
-    element('clicks').textContent = String(clicks);
-    log('Кнопка «Назад»', `Получено нажатие «Назад». Всего: ${clicks}.`);
+    // The mock button reports the same event through its own action.
+    if (busy.has('back-mock')) return;
+    const label = 'Нажатие «Назад»';
+    report(label, resultCard('back-mock').start(label), backPressResult());
   });
 }
 
-function observe<T>(source: Computed<T>, update: (value: T) => void) {
-  update(source());
-  observations.push(source.subscribe(update));
+function backPressResult() {
+  return `Получено нажатие «Назад». Всего: ${clicks}.`;
 }
 
 function cleanup() {
   generation++;
   busy.clear();
   managers = {};
-  for (const output of document.querySelectorAll<HTMLElement>('.action-result')) {
-    output.textContent = '';
-    delete output.dataset.state;
-  }
+  for (const card of cards.values()) card.clear();
   const stop = dispose;
   dispose = undefined;
   app = undefined;
-  for (const detach of observations.splice(0)) detach();
   try {
     try {
       unsubscribe();
@@ -195,9 +245,8 @@ function cleanup() {
     }
   } finally {
     clicks = 0;
-    element('clicks').textContent = '0';
     element('connection').textContent = 'Сессия очищена';
-    for (const id of ['platform', 'user', 'launch', 'viewport', 'back-state']) {
+    for (const id of ['platform', 'user', 'launch']) {
       element(id).textContent = '—';
     }
     refresh();
@@ -217,26 +266,15 @@ function renderActions(webApp: MaxWebApp) {
     const button = document.createElement('button');
     button.id = path;
     button.textContent = action.label;
-    const output = document.createElement('output');
-    output.id = path + '-result';
-    output.className = 'action-result';
-    output.setAttribute('for', path);
-    output.setAttribute('role', 'status');
     const hint = document.createElement('small');
     hint.id = path + '-hint';
     button.setAttribute('aria-describedby', hint.id);
     button.onclick = () => { void run(path, action.run); };
-    row.append(button, output, hint);
+    row.append(button, hint);
     element(action.section + '-actions').append(row);
     methods.add(new Option(path, path));
     return { path, action, button, hint };
   });
-}
-
-function renderViewport() {
-  const width = sdk.viewport.width();
-  const height = sdk.viewport.height();
-  element('viewport').textContent = width !== undefined && height !== undefined ? `${width} × ${height}` : '—';
 }
 
 async function updateViewport() {
@@ -275,11 +313,6 @@ function connect() {
       subscribe();
     }
     if (sdk.closingBehavior.isSupported()) sdk.closingBehavior.mount();
-    observe(sdk.backButton.isVisible, visible => {
-      element('back-state').textContent = visible ? 'Видна' : 'Скрыта';
-    });
-    observe(sdk.viewport.width, renderViewport);
-    observe(sdk.viewport.height, renderViewport);
     refresh();
     if (sdk.viewport.isSupported()) void run('refresh', updateViewport);
     return mode;
@@ -291,17 +324,17 @@ function connect() {
 
 element('connect').onclick = () => {
   try {
-    report('connect', connect());
+    reportResult('connect', connect());
   } catch (error) {
-    report('connect', error, true);
+    reportResult('connect', error, true);
   }
 };
 element('cleanup').onclick = () => {
   try {
     cleanup();
-    report('cleanup', 'Сессия очищена');
+    reportResult('cleanup', 'Сессия очищена');
   } catch (error) {
-    report('cleanup', error, true);
+    reportResult('cleanup', error, true);
   }
 };
 element('refresh').onclick = () => { void run('refresh', updateViewport); };
@@ -325,15 +358,14 @@ element('check-support').onclick = () => {
 element('clear-journal').onclick = () => {
   logs.length = 0;
   element('journal').textContent = '';
-  element('result').textContent = '';
-  setResult('clear-journal', 'Журнал очищен', 'success');
+  resultCard('clear-journal').start(actionLabel('clear-journal'))('Журнал очищен', 'success');
 };
 element('back-mock').hidden = !mockMode;
 element('back-mock').onclick = () => {
   void run('back-mock', () => {
     const previous = clicks;
     mock?.pressBack();
-    return clicks === previous ? 'Обработчик не вызван' : `Получено нажатие «Назад». Всего: ${clicks}.`;
+    return clicks === previous ? 'Обработчик не вызван' : backPressResult();
   });
 };
 element('mock-panel').hidden = !mockMode;
@@ -347,9 +379,9 @@ element('apply-mock').onclick = () => {
       element<HTMLInputElement>(id).checked = true;
     }
     connect();
-    report('apply-mock', `${platform} · ${version}. Хранилища сброшены.`);
+    reportResult('apply-mock', `${platform} · ${version}. Хранилища сброшены.`);
   } catch (error) {
-    report('apply-mock', error, true);
+    reportResult('apply-mock', error, true);
   }
 };
 element('next-result').onclick = () => {
@@ -369,8 +401,11 @@ for (const [id, key] of [
   ['nfc-available', 'nfcAvailable'],
   ['nfc-enabled', 'nfcEnabled'],
 ] as const) {
-  element<HTMLInputElement>(id).onchange = () => {
-    if (mock) mock.state[key] = element<HTMLInputElement>(id).checked;
+  const control = element<HTMLInputElement>(id);
+  control.onchange = () => {
+    if (!mock) return;
+    mock.state[key] = control.checked;
+    reportResult(id, control.checked ? 'Да' : 'Нет');
     refresh();
   };
 }

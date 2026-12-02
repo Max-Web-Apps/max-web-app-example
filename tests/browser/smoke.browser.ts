@@ -26,6 +26,7 @@ type WebViewWindow = Window & {
   WebApp?: { sendEvent(name: string, json: string): void };
   WebViewHandler?: { postEvent(name: string, json: string): void };
   storageReads: StorageRead[];
+  storageWrites: StorageRead[];
   permissionReads: string[];
 };
 
@@ -33,6 +34,7 @@ function installWebView(page: Page) {
   return page.addInitScript(() => {
     const host = window as unknown as WebViewWindow;
     host.storageReads = [];
+    host.storageWrites = [];
     host.permissionReads = [];
     host.WebViewHandler = {
       postEvent(name, json) {
@@ -45,6 +47,8 @@ function installWebView(page: Page) {
           }));
         } else if (name === 'WebAppDeviceStorageGetKey') {
           host.storageReads.push(JSON.parse(json) as StorageRead);
+        } else if (name === 'WebAppDeviceStorageSaveKey') {
+          host.storageWrites.push(JSON.parse(json) as StorageRead);
         } else if (name === 'WebAppPermissionsGetInfo') {
           host.permissionReads.push((JSON.parse(json) as { requestId: string }).requestId);
         }
@@ -67,10 +71,10 @@ test('mock lifecycle and ordinary browser', async ({ page }) => {
   await page.goto('/max-web-app-example/?mock=1');
   await expect(page.locator('#connection')).toHaveText('Режим имитации MAX');
   await page.getByRole('button', { name: 'Показать «Назад»', exact: true }).click();
-  await expect(page.locator('#back-state')).toHaveText('Видна');
+  const backResult = page.locator('#back .result-text');
+  await expect(backResult).toHaveText('Кнопка «Назад» показана.');
   await page.locator('#back-mock').click();
-  await expect(page.locator('#back-mock-result')).toHaveText(/нажати|назад/i);
-  await expect(page.locator('#clicks')).toHaveText('1');
+  await expect(backResult).toHaveText('Получено нажатие «Назад». Всего: 1.');
   await page.goto('/max-web-app-example/');
   await expect(page.locator('#connection')).toContainText('?mock=1');
   const mockLink = page.locator('#mock-link a');
@@ -86,11 +90,13 @@ test('own native transport and raw launch data', async ({ page }) => {
   const raw = signedData();
   await page.goto('/max-web-app-example/' + launchHash('android', raw));
   await expect(page.locator('#connection')).toHaveText('Подключено к MAX');
-  await expect(page.locator('#viewport')).toHaveText('390 × 844');
+  const viewport = page.locator('#viewport-section .result-text');
+  await expect(viewport).toHaveText('390 × 844');
   await page.locator('#refresh').click();
-  await expect(page.locator('#refresh-result')).toHaveText('390 × 844');
+  await expect(viewport).toHaveText('390 × 844');
   await page.locator('#getViewportSize').click();
-  await expect(page.locator('#getViewportSize-result')).toHaveText('390 × 844');
+  await expect(viewport).toHaveText('390 × 844');
+  await expect(page.locator('#viewport-section .result-action')).toHaveText('Запросить размеры через Bridge');
   await expect(page.locator('#user')).toHaveText(firstName);
   await expect(page.locator('#launch')).toContainText('922337203685477');
   await expect(page.locator('#launch')).toContainText(raw);
@@ -103,9 +109,9 @@ test('reconnect discards a pending WebView result without unblocking a new reque
 }) => {
   await installWebView(page);
   await page.goto('/max-web-app-example/' + launchHash('android', signedData()));
-  await expect(page.locator('#viewport')).toHaveText('390 × 844');
+  await expect(page.locator('#viewport-section .result-text')).toHaveText('390 × 844');
   const read = page.locator('[id="DeviceStorage.getItem"]');
-  const result = page.locator('[id="DeviceStorage.getItem-result"]');
+  const result = page.locator('#device .result-text');
   const key = page.locator('#device-key');
   const busy = /выполня/i;
   const oldKey = 'Старый ключ';
@@ -134,7 +140,7 @@ test('reconnect discards a pending WebView result without unblocking a new reque
   await page.locator('#connect').click();
   await expect(page.locator('#connection')).toHaveText('Подключено к MAX');
   await expect(read).toBeEnabled();
-  await expect(result).not.toHaveText(busy);
+  await expect(result).toHaveText('Пока нет результатов');
 
   await key.fill(newKey);
   await read.click();
@@ -142,7 +148,6 @@ test('reconnect discards a pending WebView result without unblocking a new reque
   await reply(0, oldValue);
   await expect(read).toBeDisabled();
   await expect(result).toHaveText(busy);
-  await expect(page.locator('#result')).not.toContainText(oldValue);
   await expect(page.locator('#journal')).not.toContainText(oldValue);
 
   await reply(1, newValue);
@@ -152,12 +157,57 @@ test('reconnect discards a pending WebView result without unblocking a new reque
   await expect(result).not.toContainText(oldValue);
 });
 
+test('a late reply cannot replace a newer action or restore a cleared card', async ({ page }) => {
+  await installWebView(page);
+  await page.goto('/max-web-app-example/' + launchHash('android', signedData()));
+  const read = page.locator('[id="DeviceStorage.getItem"]');
+  const write = page.locator('[id="DeviceStorage.setItem"]');
+  const card = page.locator('#device .result-card');
+  const action = card.locator('.result-action');
+  const result = card.locator('.result-text');
+  const journal = page.locator('#journal');
+  const replyToRead = (index: number, value: string) => page.evaluate(({ index, value }) => {
+    const host = window as unknown as WebViewWindow;
+    const { requestId, key } = host.storageReads[index]!;
+    host.WebApp!.sendEvent('WebAppResult', JSON.stringify({ requestId, key, value }));
+  }, { index, value });
+
+  await read.click();
+  await expect(read).toBeDisabled();
+  await expect(action).toHaveText('Прочитать');
+  await write.click();
+  await expect(write).toBeDisabled();
+  await expect(action).toHaveText('Записать');
+  await expect(result).toHaveText('Выполняется…');
+  await page.evaluate(() => {
+    const host = window as unknown as WebViewWindow;
+    const { requestId } = host.storageWrites[0]!;
+    host.WebApp!.sendEvent('WebAppResult', JSON.stringify({ requestId, status: 'updated' }));
+  });
+  await expect(result).toHaveText('Записано: «demo:key» = «Демо».');
+  await replyToRead(0, 'Позднее чтение');
+  await expect(journal).toContainText('Позднее чтение');
+  await expect(action).toHaveText('Записать');
+  await expect(result).toHaveText('Записано: «demo:key» = «Демо».');
+
+  await read.click();
+  await expect(result).toHaveText('Выполняется…');
+  await card.getByRole('button', { name: 'Очистить', exact: true }).click();
+  await expect(result).toHaveText('Пока нет результатов');
+  await expect(action).toBeHidden();
+  await expect(read).toBeDisabled();
+  await replyToRead(1, 'Ответ после очистки');
+  await expect(journal).toContainText('Ответ после очистки');
+  await expect(read).toBeEnabled();
+  await expect(result).toHaveText('Пока нет результатов');
+});
+
 test('a late manager reply cannot initialize the reconnected session', async ({ page }) => {
   await installWebView(page);
   await page.goto('/max-web-app-example/' + launchHash('android', signedData()));
-  await expect(page.locator('#viewport')).toHaveText('390 × 844');
+  await expect(page.locator('#viewport-section .result-text')).toHaveText('390 × 844');
   const init = page.locator('[id="PermissionsManager.init"]');
-  const result = page.locator('[id="PermissionsManager.init-result"]');
+  const result = page.locator('#permissions-section .result-text');
   const request = page.locator('[id="PermissionsManager.requestAccess"]');
   const requestCount = () => page.evaluate(() => (window as unknown as WebViewWindow).permissionReads.length);
   const reply = (index: number, granted: boolean) => page.evaluate(({ index, granted }) => {
@@ -206,8 +256,7 @@ test('iframe parent messages and native back event', async ({ page }) => {
   await page.goto('https://web.max.ru/sdk-fixture');
   const frame = page.frameLocator('iframe');
   await expect(frame.locator('#connection')).toHaveText('Подключено к MAX');
-  await expect(frame.locator('#viewport')).toHaveText('800 × 600');
+  await expect(frame.locator('#viewport-section .result-text')).toHaveText('800 × 600');
   await frame.getByRole('button', { name: 'Показать «Назад»', exact: true }).click();
-  await expect(frame.locator('#back-state')).toHaveText('Видна');
-  await expect(frame.locator('#clicks')).toHaveText('1');
+  await expect(frame.locator('#back .result-text')).toHaveText('Получено нажатие «Назад». Всего: 1.');
 });

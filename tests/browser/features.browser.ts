@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test('all 42 methods and static actions have adjacent status outputs', async ({
+test('all categories have one result card below the controls', async ({
   page,
 }) => {
   await page.goto('/max-web-app-example/?mock=1');
@@ -11,29 +11,21 @@ test('all 42 methods and static actions have adjacent status outputs', async ({
   );
   expect(new Set(methodIds).size).toBe(42);
 
-  const staticIds = [
-    'refresh',
-    'back-mock',
-    'cleanup',
-    'connect',
-    'inspect',
-    'check-support',
-    'apply-mock',
-    'next-result',
-    'clear-journal',
+  const categories = [
+    'connection-section', 'mock-panel', 'back', 'viewport-section', 'closing',
+    'links', 'contact', 'qr', 'sharing', 'device', 'secure', 'biometric',
+    'permissions-section', 'haptics', 'nfc', 'screen', 'journal-section',
   ];
-  const actionIds = [...methodIds, ...staticIds];
-  for (const id of actionIds) {
-    await expect(
-      page.locator(`[id="${id}"] + output[id="${id}-result"]`),
-    ).toHaveRole('status');
+  await expect(page.locator('.result-card')).toHaveCount(categories.length);
+  for (const id of categories) {
+    const card = page.locator(`#${id} > .result-card:last-child`);
+    await expect(card).toHaveCount(1);
+    await expect(card.getByRole('heading', { name: 'Результат', level: 3 })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Очистить', exact: true })).toBeVisible();
+    await expect(card.locator('output')).toHaveRole('status');
   }
-  const resultIds = await page
-    .locator('[id$="-result"]:not(button)')
-    .evaluateAll((results) => results.map((result) => result.id));
-  expect(resultIds.sort()).toEqual(actionIds.map((id) => `${id}-result`).sort());
 
-  const journal = page.locator('details').filter({ has: page.locator('#result') });
+  const journal = page.locator('#journal-section details');
   await expect(journal).toHaveJSProperty('open', false);
   await expect(journal.locator('#journal')).toBeAttached();
 });
@@ -46,89 +38,91 @@ test('complete client demo covers methods, managers, profiles and cleanup', asyn
   await page.goto('/max-web-app-example/?mock=1');
   const button = (id: string) => page.locator(`button[id="${id}"]`);
   const click = (id: string) => button(id).click();
-  const result = (id: string) => page.locator(`output[id="${id}-result"]`);
+  const result = (section: string) => page.locator(`#${section} .result-text`);
   const storageMethods = ['DeviceStorage.getItem', 'DeviceStorage.setItem'];
 
   for (const method of storageMethods) {
     await expect(button(method)).toBeEnabled();
     await page.locator('#method').selectOption(method);
     await click('check-support');
-    await expect(result('check-support')).toHaveText(`${method}: поддерживается`);
+    await expect(result('connection-section')).toHaveText(`${method}: поддерживается`);
   }
   await click('getLaunchContext');
-  await expect(result('getLaunchContext')).toHaveText('Обычный запуск.');
+  await expect(result('viewport-section')).toHaveText('Обычный запуск.');
 
   const deviceKey = 'ключ + & = %';
   const deviceValue = 'Тест + & = %';
-  const written = result('DeviceStorage.setItem');
-  const read = result('DeviceStorage.getItem');
+  const device = result('device');
   await page.locator('#device-key').fill(deviceKey);
   await page.locator('#device-value').fill(deviceValue);
   await click('DeviceStorage.setItem');
-  await expect(written).toContainText(deviceKey);
-  await expect(written).toContainText(deviceValue);
-  const writtenText = await written.innerText();
+  await expect(device).toHaveText(`Записано: «${deviceKey}» = «${deviceValue}».`);
   await click('DeviceStorage.getItem');
-  await expect(read).toContainText(deviceKey);
-  await expect(read).toContainText(deviceValue);
-  const readText = await read.innerText();
+  await expect(device).toHaveText(`Прочитано: «${deviceKey}» = «${deviceValue}».`);
   await click('DeviceStorage.removeItem');
-  await expect(result('DeviceStorage.removeItem')).toHaveText(/удал/i);
-  await expect(written).toHaveText(writtenText);
-  await expect(read).toHaveText(readText);
+  await expect(device).toHaveText(`Удалён ключ «${deviceKey}».`);
 
   const secureKey = 'секрет + & = %';
   const secureValue = 'Защищено + & = %';
   await page.locator('#secure-key').fill(secureKey);
   await page.locator('#secure-value').fill(secureValue);
   await click('SecureStorage.setItem');
-  await expect(result('SecureStorage.setItem')).toContainText(secureKey);
-  await expect(result('SecureStorage.setItem')).toContainText(secureValue);
+  await expect(result('secure')).toHaveText(`Записано: «${secureKey}» = «${secureValue}».`);
   await click('SecureStorage.getItem');
-  await expect(result('SecureStorage.getItem')).toContainText(secureKey);
-  await expect(result('SecureStorage.getItem')).toContainText(secureValue);
+  await expect(result('secure')).toHaveText(`Прочитано: «${secureKey}» = «${secureValue}».`);
+  await expect(device).toHaveText(`Удалён ключ «${deviceKey}».`);
+  await page.locator('#device .clear-result').click();
+  await expect(device).toHaveText('Пока нет результатов');
+  await expect(result('secure')).toContainText(secureValue);
+  await expect(page.locator('#journal')).toContainText(deviceKey);
+
+  await page.locator('#journal-section summary').click();
+  await click('clear-journal');
+  await expect(page.locator('#journal')).toBeEmpty();
+  await expect(result('journal-section')).toHaveText('Журнал очищен');
+  await expect(result('secure')).toContainText(secureValue);
 
   await click('BiometricManager.init');
-  await expect(result('BiometricManager.init')).toHaveText('Биометрия доступна.');
+  await expect(result('biometric')).toHaveText('Биометрия доступна.');
   await click('BiometricManager.requestAccess');
-  await expect(result('BiometricManager.requestAccess')).toHaveText(
+  await expect(result('biometric')).toHaveText(
     'Доступ к биометрии предоставлен.',
   );
   await click('BiometricManager.updateBiometricToken');
-  await expect(result('BiometricManager.updateBiometricToken')).toHaveText(
+  await expect(result('biometric')).toHaveText(
     'Биометрический токен сохранён.',
   );
   await click('BiometricManager.authenticate');
-  await expect(result('BiometricManager.authenticate')).toHaveText(
+  await expect(result('biometric')).toHaveText(
     'Биометрическая аутентификация пройдена.',
   );
 
   await click('PermissionsManager.init');
-  await expect(result('PermissionsManager.init')).toHaveText(
+  await expect(result('permissions-section')).toHaveText(
     'Камера: система — нет, MAX — нет; микрофон: система — нет, MAX — нет.',
   );
   await page.locator('#permissions').selectOption('both');
   await click('PermissionsManager.requestAccess');
-  await expect(result('PermissionsManager.requestAccess')).toHaveText(
+  await expect(result('permissions-section')).toHaveText(
     'Камера: система — да, MAX — да; микрофон: система — да, MAX — да.',
   );
 
   await click('NfcManager.init');
-  await expect(result('NfcManager.init')).toHaveText(/включ[её]н/i);
+  await expect(result('nfc')).toHaveText(/включ[её]н/i);
   await click('NfcManager.emulateNfcTag');
-  await expect(result('NfcManager.emulateNfcTag')).toHaveText(/считан|сканир/i);
+  await expect(result('nfc')).toHaveText(/считан|сканир/i);
   await page.locator('#nfc-available').uncheck();
   await click('NfcManager.init');
-  await expect(result('NfcManager.init')).toHaveText(/недоступ/i);
+  await expect(result('nfc')).toHaveText(/недоступ/i);
 
   await page.locator('#outcome').selectOption('cancel');
   await click('next-result');
   await click('shareContent');
-  await expect(result('shareContent')).toHaveText(/отмен/i);
+  await expect(result('sharing')).toHaveText(/отмен/i);
   await page.locator('#outcome').selectOption('error');
   await click('next-result');
   await click('requestContact');
-  await expect(result('requestContact')).toContainText('client.demo.refused');
+  await expect(result('contact')).toContainText('client.demo.refused');
 
   await page.locator('#mock-platform').selectOption('web');
   await click('apply-mock');
@@ -137,7 +131,7 @@ test('complete client demo covers methods, managers, profiles and cleanup', asyn
     await expect(button(method)).toBeDisabled();
     await page.locator('#method').selectOption(method);
     await click('check-support');
-    await expect(result('check-support')).toHaveText(`${method}: не поддерживается`);
+    await expect(result('connection-section')).toHaveText(`${method}: не поддерживается`);
   }
   await page.locator('#mock-platform').selectOption('android');
   await page.locator('#mock-version').fill('26.19.1');

@@ -42,6 +42,13 @@ section {
   border: 1px solid light-dark(#c7cedc, #41485b);
   border-radius: 0.6rem;
 }
+.sections > section {
+  display: flex;
+  flex-direction: column;
+}
+.sections .method-actions {
+  padding-bottom: 1rem;
+}
 label {
   display: block;
   margin-block: 0.6rem;
@@ -76,25 +83,56 @@ button:disabled {
 .action + .method-actions {
   margin-top: 0.5rem;
 }
-.action-result {
+.result-card {
+  min-width: 0;
+  margin-top: 1rem;
+  padding: 0.75rem;
+  border: 1px solid light-dark(#c7cedc, #41485b);
+  border-radius: 0.5rem;
+  background: light-dark(#fff, #222533);
+}
+.sections .result-card {
+  margin-top: auto;
+}
+.result-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+.result-header h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.clear-result {
+  margin: 0;
+}
+.result-message,
+.result-action {
   display: block;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.action-result:not(:empty) {
-  padding: 0.45rem 0.65rem;
-  border-inline-start: 0.2rem solid currentColor;
-  border-radius: 0.25rem;
-  background: light-dark(#fff, #282c3b);
+.result-action {
+  margin-bottom: 0.25rem;
 }
-.action-result[data-state='success'] {
+.result-message[data-state] {
+  padding-inline-start: 0.65rem;
+  border-inline-start: 0.2rem solid currentColor;
+}
+.result-message[data-state='success'] {
   color: light-dark(#135c32, #9be4b4);
 }
-.action-result[data-state='error'] {
+.result-message[data-state='error'] {
   color: light-dark(#9e211c, #ffaeaa);
 }
-.action-result[data-state='cancelled'] {
+.result-message[data-state='cancelled'] {
   color: light-dark(#79500c, #f8d48c);
+}
+[data-result-details] {
+  margin-top: 0.75rem;
 }
 summary {
   cursor: pointer;

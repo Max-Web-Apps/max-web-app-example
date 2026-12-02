@@ -25,38 +25,28 @@
         <a href="#haptics">Тактильная отдача</a> <a href="#nfc">NFC</a>
         <a href="#screen">Экран</a>
       </nav>
-      <section>
+      <section id="connection-section" data-results>
         <h2>Подключение и окружение</h2>
         <label
           >Target origin iframe<input id="target-origin" type="url" value=""
         /></label>
-        <div class="action">
-          <button id="connect">Подключить / переподключить SDK</button>
-          <output id="connect-result" for="connect" class="action-result" role="status"></output>
-        </div>
-        <div class="action">
-          <button id="cleanup">Очистить сессию</button>
-          <output id="cleanup-result" for="cleanup" class="action-result" role="status"></output>
-        </div>
-        <div class="action">
-          <button id="inspect">Проверить окружение</button>
-          <output id="inspect-result" for="inspect" class="action-result" role="status"></output>
-        </div>
-        <details>
-          <summary>Состояние SDK и менеджеров</summary>
-          <pre id="state"></pre>
-        </details>
-        <details>
-          <summary>Параметры запуска</summary>
-          <pre id="launch"></pre>
-        </details>
+        <button id="connect">Подключить / переподключить SDK</button>
+        <button id="cleanup">Очистить сессию</button>
+        <button id="inspect">Проверить окружение</button>
         <label>Метод<select id="method"></select></label>
-        <div class="action">
-          <button id="check-support">Проверить поддержку</button>
-          <output id="check-support-result" for="check-support" class="action-result" role="status"></output>
+        <button id="check-support">Проверить поддержку</button>
+        <div data-result-details>
+          <details>
+            <summary>Состояние SDK и менеджеров</summary>
+            <pre id="state"></pre>
+          </details>
+          <details>
+            <summary>Параметры запуска</summary>
+            <pre id="launch"></pre>
+          </details>
         </div>
       </section>
-      <section id="mock-panel" hidden>
+      <section id="mock-panel" data-results hidden>
         <h2>Имитация MAX</h2>
         <label
           >Платформа<select id="mock-platform">
@@ -69,10 +59,7 @@
           >Версия<input id="mock-version" type="text" value="26.20.0"
         /></label>
         <p>Применение профиля сбрасывает mock-состояние и хранилища.</p>
-        <div class="action">
-          <button id="apply-mock">Применить / сбросить профиль</button>
-          <output id="apply-mock-result" for="apply-mock" class="action-result" role="status"></output>
-        </div>
+        <button id="apply-mock">Применить / сбросить профиль</button>
         <label
           >Следующий асинхронный результат<select id="outcome">
             <option value="success">Успех</option>
@@ -85,10 +72,7 @@
             type="text"
             value="client.demo.refused" /></label
         >
-        <div class="action">
-          <button id="next-result">Задать следующий результат</button>
-          <output id="next-result-result" for="next-result" class="action-result" role="status"></output>
-        </div>
+        <button id="next-result">Задать следующий результат</button>
         <label
           ><input type="checkbox" id="biometric-available" checked />Биометрия
           доступна</label
@@ -108,32 +92,21 @@
         >
       </section>
       <div class="sections">
-        <section id="back">
+        <section id="back" data-results>
           <h2>Кнопка «Назад»</h2>
-          <p>
-            Состояние <span id="back-state">—</span>. Нажатий
-            <span id="clicks">0</span>
-          </p>
-          <div class="action">
-            <button id="back-mock" hidden>Имитировать «Назад»</button>
-            <output id="back-mock-result" for="back-mock" class="action-result" role="status"></output>
-          </div>
+          <div class="action"><button id="back-mock" hidden>Имитировать «Назад»</button></div>
           <div id="back-actions" class="method-actions"></div>
         </section>
-        <section id="viewport-section">
+        <section id="viewport-section" data-results>
           <h2>Размеры и запуск</h2>
-          <p id="viewport">—</p>
-          <div class="action">
-            <button id="refresh">Обновить размеры</button>
-            <output id="refresh-result" for="refresh" class="action-result" role="status"></output>
-          </div>
+          <div class="action"><button id="refresh">Обновить размеры</button></div>
           <div id="viewport-actions" class="method-actions"></div>
         </section>
-        <section id="closing">
+        <section id="closing" data-results>
           <h2>Подтверждение закрытия</h2>
           <div id="closing-actions" class="method-actions"></div>
         </section>
-        <section id="links">
+        <section id="links" data-results>
           <h2>Ссылки и файлы</h2>
           <label
             >Внешняя ссылка<input
@@ -152,11 +125,11 @@
           /></label>
           <div id="links-actions" class="method-actions"></div>
         </section>
-        <section id="contact">
+        <section id="contact" data-results>
           <h2>Контакт</h2>
           <div id="contact-actions" class="method-actions"></div>
         </section>
-        <section id="qr">
+        <section id="qr" data-results>
           <h2>QR-код</h2>
           <label
             >Источник QR-кода<select id="file-select">
@@ -166,7 +139,7 @@
           >
           <div id="qr-actions" class="method-actions"></div>
         </section>
-        <section id="sharing">
+        <section id="sharing" data-results>
           <h2>Шеринг</h2>
           <label
             >Текст<input
@@ -188,7 +161,7 @@
           >
           <div id="sharing-actions" class="method-actions"></div>
         </section>
-        <section id="device">
+        <section id="device" data-results>
           <h2>DeviceStorage</h2>
           <label
             >Ключ<input id="device-key" type="text" value="demo:key" /></label
@@ -197,7 +170,7 @@
           /></label>
           <div id="device-actions" class="method-actions"></div>
         </section>
-        <section id="secure">
+        <section id="secure" data-results>
           <h2>SecureStorage</h2>
           <label
             >Ключ<input id="secure-key" type="text" value="demo:key" /></label
@@ -206,7 +179,7 @@
           /></label>
           <div id="secure-actions" class="method-actions"></div>
         </section>
-        <section id="biometric">
+        <section id="biometric" data-results>
           <h2>Биометрия</h2>
           <label
             >Причина запроса<input
@@ -221,7 +194,7 @@
           /></label>
           <div id="biometric-actions" class="method-actions"></div>
         </section>
-        <section id="permissions-section">
+        <section id="permissions-section" data-results>
           <h2>Камера и микрофон</h2>
           <label
             >Разрешения<select id="permissions">
@@ -237,7 +210,7 @@
           /></label>
           <div id="permissions-actions" class="method-actions"></div>
         </section>
-        <section id="haptics">
+        <section id="haptics" data-results>
           <h2>Тактильная отдача</h2>
           <label
             >Стиль<select id="impact">
@@ -261,7 +234,7 @@
           >
           <div id="haptics-actions" class="method-actions"></div>
         </section>
-        <section id="nfc">
+        <section id="nfc" data-results>
           <h2>NFC</h2>
           <label
             >NFC tag, пустое поле для остановки<input
@@ -271,23 +244,32 @@
           /></label>
           <div id="nfc-actions" class="method-actions"></div>
         </section>
-        <section id="screen">
+        <section id="screen" data-results>
           <h2>Экран</h2>
           <div id="screen-actions" class="method-actions"></div>
         </section>
       </div>
-      <section>
+      <section id="journal-section" data-results>
+        <h2>Журнал команд</h2>
         <details>
-          <summary>Журнал команд</summary>
-          <div class="action">
-            <button id="clear-journal">Очистить журнал</button>
-            <output id="clear-journal-result" for="clear-journal" class="action-result" role="status"></output>
-          </div>
-          <pre id="result"></pre>
+          <summary>История действий</summary>
+          <button id="clear-journal">Очистить журнал</button>
           <pre id="journal"></pre>
         </details>
       </section>
     </main>
+    <template id="result-card-template">
+      <div class="result-card">
+        <div class="result-header">
+          <h3>Результат</h3>
+          <button type="button" class="clear-result">Очистить</button>
+        </div>
+        <output class="result-message">
+          <strong class="result-action" hidden></strong>
+          <span class="result-text">Пока нет результатов</span>
+        </output>
+      </div>
+    </template>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
