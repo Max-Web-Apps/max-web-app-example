@@ -138,22 +138,25 @@ function refresh() {
       : !ready ? 'Требуется инициализация или доступ' : '';
   }
 
-  element('state').textContent = format(app ? {
+  const environment = {
     initialized: sdk.isInitialized(),
-    isMWA: sdk.isMMA(),
-    isMWAActive: sdk.isMMA(app),
+    isMWA: sdk.isMWA(),
+    mock: mockMode,
+  };
+  element('state').textContent = format(app ? {
+    ...environment,
     platform: app.platform,
     version: app.version,
     deviceName: app.deviceName,
     managers,
-    mock: mock && {
+    mockSettings: mock && {
       biometricAvailable: mock.state.biometricAvailable,
       cameraAvailable: mock.state.cameraAvailable,
       micAvailable: mock.state.micAvailable,
       nfcAvailable: mock.state.nfcAvailable,
       nfcEnabled: mock.state.nfcEnabled,
     },
-  } : { initialized: false });
+  } : environment);
   element<HTMLButtonElement>('refresh').disabled = !sdk.viewport.isSupported() || busy.has('refresh');
   element<HTMLButtonElement>('back-mock').disabled = !sdk.backButton.isVisible() || busy.has('back-mock');
   element<HTMLButtonElement>('cleanup').disabled = !app;
@@ -334,11 +337,11 @@ element('cleanup').onclick = () => {
 element('refresh').onclick = () => { void run('refresh', updateViewport); };
 element('inspect').onclick = () => {
   void run('inspect', () => {
-    const detected = sdk.isMMA();
+    const detected = sdk.isMWA();
     const initialized = sdk.isInitialized();
     return new ActionResult(
       `${mock ? 'Имитация MAX' : detected ? 'Клиент MAX' : 'Обычный браузер'} · ${initialized ? 'SDK подключён' : 'SDK не подключён'}`,
-      { isMWA: detected, initialized, launchParams: sdk.launchParams() },
+      { isMWA: detected, mock: mockMode, initialized, launchParams: sdk.launchParams() },
     );
   });
 };

@@ -16,7 +16,7 @@ configuration outside Git.
 - `src/mock.ts` provides the in-memory client used only with `?mock=1`.
   Preserve explicit mock opt-in, simulated Back events, and success, cancel and
   error outcomes. Pass the mock to `init({ webApp })`.
-- Use the SDK's own Bridge in MAX. Preserve `isMMA()` and cleanup on reconnect.
+- Use the SDK's own Bridge in MAX. Use `isMWA()` and preserve cleanup on reconnect.
   Server-side authorization belongs in the
   [SDK documentation](https://max-web-apps.github.io/mwa.js/platform/authorization.html).
 - This repo uses npm and consumes `@mwa.js/sdk` from the public registry.

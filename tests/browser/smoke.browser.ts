@@ -77,6 +77,8 @@ test('mock lifecycle and ordinary browser', async ({ page }) => {
   await expect(backResult).toHaveText('Получено нажатие «Назад». Всего: 1.');
   await page.goto('/max-web-app-example/');
   await expect(page.locator('#connection')).toContainText('?mock=1');
+  await expect(page.locator('#state')).toContainText('"isMWA": false');
+  await expect(page.locator('#state')).toContainText('"mock": false');
   const mockLink = page.locator('#mock-link a');
   await expect(mockLink).toBeVisible();
   await expect(mockLink).toHaveAttribute('href', '?mock=1');
@@ -90,6 +92,8 @@ test('own native transport and raw launch data', async ({ page }) => {
   const raw = signedData();
   await page.goto('/max-web-app-example/' + launchHash('android', raw));
   await expect(page.locator('#connection')).toHaveText('Подключено к MAX');
+  await expect(page.locator('#state')).toContainText('"isMWA": true');
+  await expect(page.locator('#state')).toContainText('"mock": false');
   const viewport = page.locator('#viewport-section .result-text');
   await expect(viewport).toHaveText('390 × 844');
   await page.locator('#refresh').click();
