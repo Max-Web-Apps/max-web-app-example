@@ -35,6 +35,10 @@ test('all interactive categories except the journal have one result card', async
   await expect(connection.locator('details + label select')).toHaveId('method');
   await expect(journal).toHaveJSProperty('open', false);
   await expect(journal.locator('#journal')).toBeAttached();
+  await expect(connection.locator('#state')).toContainText('"isMWA": false');
+  await expect(connection.locator('#state')).toContainText('"isMWAActive": true');
+  await page.locator('#inspect').click();
+  await expect(journal.locator('#journal')).toContainText('"isMWA": false');
 });
 
 test('mobile method labels fit inside full-width buttons', async ({ page }) => {

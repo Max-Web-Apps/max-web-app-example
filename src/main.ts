@@ -140,8 +140,8 @@ function refresh() {
 
   element('state').textContent = format(app ? {
     initialized: sdk.isInitialized(),
-    isMMA: sdk.isMMA(),
-    isMMAActive: sdk.isMMA(app),
+    isMWA: sdk.isMMA(),
+    isMWAActive: sdk.isMMA(app),
     platform: app.platform,
     version: app.version,
     deviceName: app.deviceName,
@@ -338,7 +338,7 @@ element('inspect').onclick = () => {
     const initialized = sdk.isInitialized();
     return new ActionResult(
       `${mock ? 'Имитация MAX' : detected ? 'Клиент MAX' : 'Обычный браузер'} · ${initialized ? 'SDK подключён' : 'SDK не подключён'}`,
-      { isMMA: detected, initialized, launchParams: sdk.launchParams() },
+      { isMWA: detected, initialized, launchParams: sdk.launchParams() },
     );
   });
 };
