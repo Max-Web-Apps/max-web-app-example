@@ -65,39 +65,6 @@ test('mobile method labels fit inside full-width buttons', async ({ page }) => {
   }
 });
 
-test('the last action offers a keyboard jump to its card without changing the URL', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 620 });
-  await page.goto('/max-web-app-example/?mock=1');
-  const category = page.locator('#device');
-  const clear = category.getByRole('button', { name: 'Очистить', exact: true });
-  const write = category.getByRole('button', { name: 'Записать', exact: true });
-  const read = category.getByRole('button', { name: 'Прочитать', exact: true });
-  const result = category.locator('.result-text');
-  const jump = category.getByRole('button', { name: 'К выводу ↓' });
-  const heading = category.getByRole('heading', { name: 'Вывод', level: 3 });
-  await expect(clear).toBeDisabled();
-  await write.click();
-  await expect(result).toHaveText(/Записано/);
-  await expect(category.locator('[id="DeviceStorage.setItem"] + .result-jump')).toBeVisible();
-  await read.click();
-  await expect(result).toHaveText(/Прочитано/);
-  await expect(category.locator('[id="DeviceStorage.getItem"] + .result-jump')).toBeVisible();
-  await read.focus();
-  await page.keyboard.press('Tab');
-  await expect(jump).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(heading).toBeFocused();
-  await expect(heading).toBeInViewport();
-  await expect(page).toHaveURL(/\/max-web-app-example\/\?mock=1$/);
-  await page.keyboard.press('Tab');
-  await expect(clear).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(clear).toBeFocused();
-  await expect(clear).toBeDisabled();
-  await expect(jump).toHaveCount(0);
-  await expect(result).toHaveText('Пусто');
-});
-
 test('complete client demo covers methods, managers, profiles and cleanup', async ({
   page,
 }) => {

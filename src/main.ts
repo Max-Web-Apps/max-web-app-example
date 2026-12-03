@@ -32,23 +32,16 @@ type WriteResult = (text: string, state: ResultState) => void;
 function createResultCard(section: HTMLElement) {
   const template = element<HTMLTemplateElement>('result-card-template');
   const card = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
-  const heading = card.querySelector('h3')!;
   const output = card.querySelector('output')!;
   const text = card.querySelector('.result-text')!;
   const clearButton = card.querySelector('button')!;
-  const jumpButton = element<HTMLTemplateElement>('result-jump-template')
-    .content.firstElementChild!.cloneNode(true) as HTMLButtonElement;
   let revision = 0;
-  card.id = section.id + '-result-card';
-  jumpButton.setAttribute('aria-controls', card.id);
-  jumpButton.onclick = () => heading.focus();
 
   function clear() {
     revision++;
     text.textContent = 'Пусто';
     delete output.dataset.state;
     clearButton.setAttribute('aria-disabled', 'true');
-    jumpButton.remove();
   }
 
   clearButton.onclick = () => {
@@ -57,12 +50,8 @@ function createResultCard(section: HTMLElement) {
   section.append(card);
   return {
     clear,
-    start(trigger?: HTMLElement): WriteResult {
+    start(): WriteResult {
       const current = ++revision;
-      if (trigger) {
-        const anchor = trigger instanceof HTMLInputElement ? trigger.labels?.[0] ?? trigger : trigger;
-        anchor.after(jumpButton);
-      }
       return (message, state) => {
         if (revision !== current) return;
         text.textContent = message;
@@ -136,7 +125,7 @@ function report(label: string, write: WriteResult, value: unknown, failed = fals
 
 function reportResult(id: string, value: unknown, failed = false) {
   const label = actionLabel(id);
-  report(label, resultCard(id).start(element(id)), value, failed);
+  report(label, resultCard(id).start(), value, failed);
 }
 
 function refresh() {
@@ -191,11 +180,11 @@ function runAction(id: string, action: () => unknown, session: number) {
   return result;
 }
 
-async function run(id: string, action: () => unknown, interactive = true) {
+async function run(id: string, action: () => unknown) {
   if (busy.has(id)) return;
   const session = generation;
   const label = actionLabel(id);
-  const write = resultCard(id).start(interactive ? element(id) : undefined);
+  const write = resultCard(id).start();
   busy.add(id);
   write('Выполняется…', 'pending');
   refresh();
@@ -319,7 +308,7 @@ function connect() {
     }
     if (sdk.closingBehavior.isSupported()) sdk.closingBehavior.mount();
     refresh();
-    if (sdk.viewport.isSupported()) void run('refresh', updateViewport, false);
+    if (sdk.viewport.isSupported()) void run('refresh', updateViewport);
     return mode;
   } catch (error) {
     cleanup();
