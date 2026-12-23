@@ -1,7 +1,92 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ActionResult, createActions } from './actions.js';
 import { createMockWebApp } from './mock.js';
 
+const storage = vi.hoisted(() => ({
+  deviceStorage: { clear: vi.fn(async () => ({})) },
+  secureStorage: { clear: vi.fn(async () => ({})) },
+}));
+vi.mock('@mwa.js/sdk', () => storage);
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
 describe('playground client mock', () => {
+  it('does not grant biometric access when availability changes during the prompt', async () => {
+    const { state, webApp } = createMockWebApp();
+    const manager = webApp.BiometricManager!;
+    await manager.init!();
+    const pending = manager.requestAccess!();
+    state.biometricAvailable = false;
+    await expect(pending).rejects.toMatchObject({ error: { code: 'client.biometry.not_supported' } });
+    expect(manager.isAccessGranted).toBe(false);
+  });
+  it('synchronizes availability and permission snapshots after toggles', async () => {
+    const mock = createMockWebApp();
+    const manager = mock.webApp.PermissionsManager!;
+    await manager.init!();
+    await manager.requestAccess!(['camera', 'mic']);
+    mock.state.cameraAvailable = false;
+    mock.state.micAvailable = false;
+    const unavailable = await manager.init!();
+    for (const name of ['camera', 'mic'] as const) {
+      expect(unavailable[name]).toEqual({
+        available: false,
+        systemAccessGranted: false,
+        systemAccessRequested: false,
+        appAccessGranted: false,
+        appAccessRequested: false,
+      });
+    }
+    expect(manager.isCameraAppAccessGranted).toBe(false);
+    expect(manager.isMicSystemAccessGranted).toBe(false);
+    mock.state.cameraAvailable = true;
+    const mixed = await manager.requestAccess!('camera');
+    expect(mixed.camera).toMatchObject({ available: true, appAccessGranted: true });
+    expect(mixed.mic).toMatchObject({ available: false, appAccessGranted: false });
+    mock.state.micAvailable = true;
+    const enabled = await manager.requestAccess!('mic');
+    expect(enabled.mic).toMatchObject({ available: true, appAccessGranted: true });
+  });
+  it('matches NFC settings availability and enabled errors', async () => {
+    const mock = createMockWebApp();
+    const manager = mock.webApp.NfcManager!;
+    await expect(manager.openSystemSettings!()).rejects.toMatchObject({
+      error: { code: 'client.nfc_open_system_settings.not_inited' },
+    });
+    await manager.init!();
+    await expect(manager.openSystemSettings!()).rejects.toMatchObject({
+      error: { code: 'client.nfc_open_system_settings.permission_denied' },
+    });
+    mock.state.nfcAvailable = false;
+    await expect(manager.openSystemSettings!()).rejects.toMatchObject({
+      error: { code: 'client.nfc_open_system_settings.not_supported' },
+    });
+    mock.state.nfcAvailable = true;
+    mock.state.nfcEnabled = false;
+    await expect(manager.openSystemSettings!()).resolves.toEqual({ status: 'opened' });
+  });
+  it.each([
+    ['DeviceStorage.clear', 'DeviceStorage', storage.deviceStorage],
+    ['SecureStorage.clear', 'SecureStorage', storage.secureStorage],
+  ] as const)('confirms %s only in real mode', async (action, name, target) => {
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('window', { confirm });
+    const app = createMockWebApp().webApp;
+    const actions = (mockMode: boolean) =>
+      createActions(app, {}, () => '', () => {}, () => {}, mockMode);
+    await expect(actions(false)[action].run()).resolves.toEqual({ status: 'cancelled' });
+    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`${name}.*все ключи`)));
+    expect(target.clear).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    expect(await actions(false)[action].run()).toBeInstanceOf(ActionResult);
+    expect(target.clear).toHaveBeenCalledTimes(1);
+    confirm.mockClear();
+    expect(await actions(true)[action].run()).toBeInstanceOf(ActionResult);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(target.clear).toHaveBeenCalledTimes(2);
+  });
   it('keeps storage isolated and supports removal and clear', async () => {
     const { webApp } = createMockWebApp();
     await webApp.DeviceStorage!.setItem!('key', 'value + & =');

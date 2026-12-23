@@ -6,6 +6,7 @@ const firstName = 'Проверка + & = %';
 function signedData() {
   const entries: [string, string][] = [
     ['auth_date', String(Math.floor(Date.now() / 1000))],
+    ['chat', '{"id":-9223372036854775808,"type":"CHAT"}'],
     ['query_id', 'fixture-query'],
     ['user', `{"id":9223372036854775807,"first_name":${JSON.stringify(firstName)},"username":null}`],
   ];
@@ -28,6 +29,8 @@ type WebViewWindow = Window & {
   storageReads: StorageRead[];
   storageWrites: StorageRead[];
   permissionReads: string[];
+  accessRequests: { requestId: string; permissions: object[]; reason: string }[];
+  clears: string[];
 };
 
 function installWebView(page: Page) {
@@ -36,6 +39,8 @@ function installWebView(page: Page) {
     host.storageReads = [];
     host.storageWrites = [];
     host.permissionReads = [];
+    host.accessRequests = [];
+    host.clears = [];
     host.WebViewHandler = {
       postEvent(name, json) {
         if (name === 'WebAppGetViewportSize') {
@@ -51,6 +56,11 @@ function installWebView(page: Page) {
           host.storageWrites.push(JSON.parse(json) as StorageRead);
         } else if (name === 'WebAppPermissionsGetInfo') {
           host.permissionReads.push((JSON.parse(json) as { requestId: string }).requestId);
+        } else if (name === 'WebAppPermissionsRequestAccess') {
+          host.accessRequests.push(JSON.parse(json));
+        } else if (name === 'WebAppDeviceStorageClear' || name === 'WebAppSecureStorageClear') {
+          host.clears.push(name);
+          host.WebApp!.sendEvent('WebAppResult', JSON.stringify({ requestId: JSON.parse(json).requestId }));
         }
       },
     };
@@ -102,10 +112,69 @@ test('own native transport and raw launch data', async ({ page }) => {
   await expect(viewport).toHaveText('390 × 844');
   await expect(page.locator('#viewport-section output')).toHaveText('390 × 844');
   await expect(page.locator('#user')).toHaveText(firstName);
-  await expect(page.locator('#launch')).toContainText('922337203685477');
-  await expect(page.locator('#launch')).toContainText(raw);
+  const launch = page.locator('#launch');
+  await expect(launch).not.toContainText(raw);
+  await expect(launch).not.toContainText('fixture-query');
+  await page.getByText('Параметры запуска', { exact: true }).click();
+  await expect(launch).toContainText('"id": "9223372036854775807"');
+  await expect(launch).toContainText('"id": "-9223372036854775808"');
+  const reveal = launch.getByTitle('Показать или скрыть: initData');
+  await reveal.click();
+  await expect(reveal).toHaveText(raw);
+  await reveal.click();
+  await expect(launch).not.toContainText(raw);
+  const url = page.url();
+  await page.locator('nav a[href="#back"]').click();
+  await expect(page.locator('#back')).toBeInViewport();
+  expect(page.url()).toBe(url);
+  await page.reload();
+  await expect(page.locator('#connection')).toHaveText('Подключено к MAX');
+  await expect(page.locator('#user')).toHaveText(firstName);
   await expect(page.locator('#validate')).toHaveCount(0);
   expect(vendor).toEqual([]);
+});
+
+test('a queued permission request uses the selection and reason from the click', async ({ page }) => {
+  await installWebView(page);
+  await page.goto('/max-web-app-example/' + launchHash('android', signedData()));
+  const answer = () => page.evaluate(() => {
+    const host = window as unknown as WebViewWindow;
+    const info = {
+      available: true, systemAccessGranted: false, systemAccessRequested: false,
+      appAccessGranted: false, appAccessRequested: false,
+    };
+    const requestId = host.accessRequests[0]?.requestId ?? host.permissionReads.at(-1);
+    host.WebApp!.sendEvent('WebAppResult', JSON.stringify({ requestId, camera: info, mic: info }));
+  });
+  const init = page.locator('[id="PermissionsManager.init"]');
+  await init.click();
+  await answer();
+  await init.click();
+  await page.locator('#permissions').selectOption('camera');
+  await page.locator('#permissions-reason').fill('Для сканера');
+  await page.locator('[id="PermissionsManager.requestAccess"]').click();
+  await page.locator('#permissions').selectOption('mic');
+  await page.locator('#permissions-reason').fill('Для записи');
+  await answer();
+  await expect.poll(() => page.evaluate(() => (window as unknown as WebViewWindow).accessRequests))
+    .toMatchObject([{ permissions: [{ camera: true }], reason: 'Для сканера' }]);
+  await answer();
+});
+
+test('real-mode storage clears require confirmation before sending to MAX', async ({ page }) => {
+  await installWebView(page);
+  await page.goto('/max-web-app-example/' + launchHash('android', signedData()));
+  const commands = () => page.evaluate(() => (window as unknown as WebViewWindow).clears);
+  for (const storage of ['DeviceStorage', 'SecureStorage']) {
+    const button = page.locator(`[id="${storage}.clear"]`);
+    const before = await commands();
+    page.once('dialog', dialog => dialog.dismiss());
+    await button.click();
+    expect(await commands()).toEqual(before);
+    page.once('dialog', dialog => dialog.accept());
+    await button.click();
+    expect(await commands()).toEqual([...before, `WebApp${storage}Clear`]);
+  }
 });
 
 test('reconnect discards a pending WebView result without unblocking a new request', async ({

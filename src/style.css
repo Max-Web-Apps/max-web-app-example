@@ -141,6 +141,35 @@ button:disabled {
 .result-message[data-state='cancelled'] {
   color: light-dark(#79500c, #f8d48c);
 }
+#journal > span {
+  display: block;
+  margin-bottom: 1em;
+}
+.spoiler {
+  margin: 0;
+  padding: 0.1em 0.4em;
+  max-width: 100%;
+  min-height: 1.6em;
+  vertical-align: middle;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.spoiler[aria-expanded='false'] {
+  width: 7em;
+  background-color: light-dark(#dce4ef, #41485b);
+  background-image:
+    radial-gradient(circle, currentColor 0.65px, transparent 1px),
+    radial-gradient(circle, currentColor 0.5px, transparent 1px);
+  background-size: 7px 9px, 11px 6px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .spoiler[aria-expanded='false'] {
+    animation: particles 2.5s linear infinite;
+  }
+  @keyframes particles {
+    to { background-position: 7px -9px, -11px 6px; }
+  }
+}
 summary {
   cursor: pointer;
 }

@@ -15,8 +15,8 @@
     "check": "npm run build && npm run typecheck && npm run lint && npm test"
   },
   "dependencies": {
-    "@mwa.js/bridge": "^1.1.0",
-    "@mwa.js/sdk": "^1.1.0"
+    "@mwa.js/bridge": "^2.0.0",
+    "@mwa.js/sdk": "^2.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",
@@ -24,8 +24,8 @@
     "@types/node": "^24.0.0",
     "eslint": "^9.39.0",
     "typescript": "6.0.3",
-    "typescript-eslint": "^8.71.0",
-    "vite": "^6.3.3",
-    "vitest": "^3.2.4"
+    "typescript-eslint": "^8.77.0",
+    "vite": "^6.4.6",
+    "vitest": "^4.1.12"
   }
 }

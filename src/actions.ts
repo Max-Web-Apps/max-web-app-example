@@ -15,13 +15,14 @@ export class ActionResult {
   constructor(
     readonly text: string,
     readonly data?: unknown,
+    readonly secret?: string,
   ) {}
 }
 
 export interface Action {
   section: string;
   label: string;
-  run(): unknown;
+  run(input: (name: string) => string): unknown;
   ready?(): boolean;
 }
 
@@ -87,11 +88,18 @@ export function createActions(
   read: (name: string) => string,
   subscribe: () => void,
   unsubscribe: () => void,
+  mockMode: boolean,
 ) {
   const required = (name: string) => {
     const value = read(name);
     if (!value.trim()) throw new Error('Заполните поле ' + name);
     return value;
+  };
+  const itemResult = (section: string, verb: string, data: { key: string; value: string }) => {
+    const label = `${verb}: «${data.key}» = `;
+    return section === 'secure'
+      ? new ActionResult(label, data, data.value)
+      : new ActionResult(`${label}«${data.value}».`, data);
   };
   const storageActions = (
     section: 'device' | 'secure',
@@ -104,11 +112,7 @@ export function createActions(
         const key = required(`${section}-key`);
         const value = read(`${section}-value`);
         const result = await storage.setItem(key, value);
-        return new ActionResult(`Записано: «${key}» = «${value}».`, {
-          ...result,
-          key,
-          value,
-        });
+        return itemResult(section, 'Записано', { ...result, key, value });
       },
     },
     getItem: {
@@ -117,10 +121,7 @@ export function createActions(
       run: async () => {
         const key = required(`${section}-key`);
         const data = await storage.getItem(key);
-        return new ActionResult(
-          `Прочитано: «${data.key}» = «${data.value}».`,
-          data,
-        );
+        return itemResult(section, 'Прочитано', data);
       },
     },
     removeItem: {
@@ -139,8 +140,12 @@ export function createActions(
     clear: {
       section,
       label: 'Очистить хранилище',
-      run: async () =>
-        new ActionResult('Хранилище очищено.', await storage.clear()),
+      run: async () => {
+        const name = section === 'device' ? 'DeviceStorage' : 'SecureStorage';
+        if (!mockMode && !window.confirm(`Очистить ${name}? Будут удалены все ключи.`))
+          return { status: 'cancelled' };
+        return new ActionResult('Хранилище очищено.', await storage.clear());
+      },
     },
   });
   const deviceStorage = storageActions('device', sdk.deviceStorage);
@@ -217,7 +222,7 @@ export function createActions(
       label: 'Запросить контакт',
       run: async () => {
         const data = await sdk.requestContact();
-        return new ActionResult(`Телефон: ${data.phone}`, data);
+        return new ActionResult('Телефон: ', data, data.phone);
       },
     },
     enableClosingConfirmation: {
@@ -328,9 +333,9 @@ export function createActions(
       section: 'biometric',
       label: 'Запросить доступ',
       ready: biomReady,
-      run: async () => {
+      run: async (input) => {
         const data = await app.BiometricManager!.requestAccess!(
-          read('reason') || undefined,
+          input('reason') || undefined,
         );
         managers.biometric = data;
         return new ActionResult(
@@ -347,21 +352,21 @@ export function createActions(
       ready: () => Boolean(
         biomReady() && managers.biometric?.accessGranted && managers.biometric.tokenSaved,
       ),
-      run: async () => {
+      run: async (input) => {
         const data = await app.BiometricManager!.authenticate!(
-          read('reason') || undefined,
+          input('reason') || undefined,
         );
-        return new ActionResult('Биометрическая аутентификация пройдена.', data);
+        return new ActionResult('Биометрическая аутентификация пройдена. Токен: ', data, data.token);
       },
     },
     'BiometricManager.updateBiometricToken': {
       section: 'biometric',
       label: 'Сохранить / удалить токен',
       ready: () => biomReady() && managers.biometric?.accessGranted === true,
-      run: async () => {
+      run: async (input) => {
         const data = await app.BiometricManager!.updateBiometricToken!(
-          read('token') || undefined,
-          read('reason') || undefined,
+          input('token') || undefined,
+          input('reason') || undefined,
         );
         if (managers.biometric) {
           managers.biometric = { ...managers.biometric, tokenSaved: data.status === 'updated' };
@@ -397,15 +402,15 @@ export function createActions(
       section: 'permissions',
       label: 'Запросить разрешения',
       ready: permissionsReady,
-      run: async () => {
-        const value = read('permissions');
+      run: async (input) => {
+        const value = input('permissions');
         const names:
           | MediaPermission
           | readonly [MediaPermission, ...MediaPermission[]] =
           value === 'both' ? ['camera', 'mic'] : (value as MediaPermission);
         const data = await app.PermissionsManager!.requestAccess!(
           names,
-          read('permissions-reason') || undefined,
+          input('permissions-reason') || undefined,
         );
         managers.permissions = data;
         return permissionsResult(data);
@@ -459,9 +464,9 @@ export function createActions(
       section: 'nfc',
       label: 'Эмуляция / остановка NFC',
       ready: nfcReady,
-      run: async () => {
+      run: async (input) => {
         const data = await app.NfcManager!.emulateNfcTag!(
-          read('nfctag') || undefined,
+          input('nfctag') || undefined,
         );
         return new ActionResult(
           data.status === 'scanned'
