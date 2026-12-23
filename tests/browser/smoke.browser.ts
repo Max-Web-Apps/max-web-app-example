@@ -6,6 +6,7 @@ const firstName = 'Проверка + & = %';
 function signedData() {
   const entries: [string, string][] = [
     ['auth_date', String(Math.floor(Date.now() / 1000))],
+    ['chat', '{"id":-9223372036854775808,"type":"CHAT"}'],
     ['query_id', 'fixture-query'],
     ['user', `{"id":9223372036854775807,"first_name":${JSON.stringify(firstName)},"username":null}`],
   ];
@@ -115,10 +116,11 @@ test('own native transport and raw launch data', async ({ page }) => {
   await expect(launch).not.toContainText(raw);
   await expect(launch).not.toContainText('fixture-query');
   await page.getByText('Параметры запуска', { exact: true }).click();
+  await expect(launch).toContainText('"id": "9223372036854775807"');
+  await expect(launch).toContainText('"id": "-9223372036854775808"');
   const reveal = launch.getByTitle('Показать или скрыть: initData');
   await reveal.click();
   await expect(reveal).toHaveText(raw);
-  await expect(launch).toContainText('9223372036854775807');
   await reveal.click();
   await expect(launch).not.toContainText(raw);
   const url = page.url();

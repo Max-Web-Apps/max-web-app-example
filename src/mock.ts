@@ -108,7 +108,7 @@ export function createMockWebApp(
     initData: 'query_id=mock&start_param=mock',
     initDataUnsafe: {
       query_id: 'mock',
-      user: { id: 1, first_name: 'Демо-пользователь' },
+      user: { id: '1', first_name: 'Демо-пользователь' },
       start_param: 'mock',
     },
     platform,

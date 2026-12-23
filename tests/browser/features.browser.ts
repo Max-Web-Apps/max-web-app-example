@@ -178,8 +178,14 @@ test('complete client demo covers methods, managers, profiles and cleanup', asyn
   await click('requestContact');
   await expect(result('contact')).toContainText('client.demo.refused');
 
+  for (const platform of ['ios', 'desktop']) {
+    await page.locator('#mock-platform').selectOption(platform);
+    await click('apply-mock');
+    await expect(button('PermissionsManager.init')).toBeDisabled();
+  }
   await page.locator('#mock-platform').selectOption('web');
   await click('apply-mock');
+  await expect(button('PermissionsManager.init')).toBeEnabled();
   await expect(button('NfcManager.init')).toBeDisabled();
   for (const method of storageMethods) {
     await expect(button(method)).toBeDisabled();
