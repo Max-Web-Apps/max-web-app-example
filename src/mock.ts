@@ -13,17 +13,26 @@ export function createMockWebApp(
   const listeners = new Set<() => void>();
   const state = {
     visible: false,
-    closing: false,
-    brightness: false,
-    capture: false,
     nfcInited: false,
     nfcEnabled: true,
     nfcAvailable: true,
     biometricInited: false,
     biometricAvailable: true,
     permissionsInited: false,
-    cameraAvailable: true,
-    micAvailable: true,
+    get cameraAvailable() {
+      return permissions.camera.available;
+    },
+    set cameraAvailable(available: boolean) {
+      if (available !== permissions.camera.available)
+        Object.assign(permissions.camera, permission(), { available });
+    },
+    get micAvailable() {
+      return permissions.mic.available;
+    },
+    set micAvailable(available: boolean) {
+      if (available !== permissions.mic.available)
+        Object.assign(permissions.mic, permission(), { available });
+    },
   };
   let nextOutcome: { outcome: string; errorCode: string } | undefined;
   let token: string | undefined;
@@ -130,12 +139,8 @@ export function createMockWebApp(
     getLaunchContext: () => response({ entryPoint: 'default' }),
     requestContact: () =>
       response({ phone: '+70000000000', authDate: '0', hash: 'mock' }),
-    enableClosingConfirmation() {
-      state.closing = true;
-    },
-    disableClosingConfirmation() {
-      state.closing = false;
-    },
+    enableClosingConfirmation() {},
+    disableClosingConfirmation() {},
     openLink() {},
     openMaxLink() {},
     async downloadFile() {
@@ -151,23 +156,19 @@ export function createMockWebApp(
     openCodeReader: () => response({ value: 'https://max.ru/mock' }),
     async requestScreenMaxBrightness() {
       await response(undefined);
-      state.brightness = true;
       return { maxBrightness: true };
     },
     async restoreScreenBrightness() {
       await response(undefined);
-      state.brightness = false;
       return { maxBrightness: false };
     },
     ScreenCapture: {
       async enableScreenCapture() {
         await response(undefined);
-        state.capture = true;
         return { isScreenCaptureEnabled: true };
       },
       async disableScreenCapture() {
         await response(undefined);
-        state.capture = false;
         return { isScreenCaptureEnabled: false };
       },
     },
@@ -208,6 +209,7 @@ export function createMockWebApp(
       async requestAccess() {
         requireBiometric();
         await response(undefined);
+        requireBiometric();
         biometric.accessRequested = true;
         biometric.accessGranted = true;
         return { ...biometric };
@@ -222,6 +224,7 @@ export function createMockWebApp(
         requireBiometric();
         if (!biometric.accessGranted) fail('client.biometry.permission_denied');
         await response(undefined);
+        requireBiometric();
         token = value;
         biometric.tokenSaved = Boolean(token);
         return { status: token ? 'updated' : 'removed' };
@@ -269,8 +272,6 @@ export function createMockWebApp(
       async init() {
         await response(undefined);
         state.permissionsInited = true;
-        permissions.camera.available = state.cameraAvailable;
-        permissions.mic.available = state.micAvailable;
         return structuredClone(permissions);
       },
       async requestAccess(selected) {
@@ -318,7 +319,9 @@ export function createMockWebApp(
         };
       },
       async openSystemSettings() {
-        if (!state.nfcInited) fail('client.nfc.not_inited');
+        if (!state.nfcInited) fail('client.nfc_open_system_settings.not_inited');
+        if (!state.nfcAvailable) fail('client.nfc_open_system_settings.not_supported');
+        if (state.nfcEnabled) fail('client.nfc_open_system_settings.permission_denied');
         return response({ status: 'opened' });
       },
       async emulateNfcTag(nfctag) {

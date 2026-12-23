@@ -3,6 +3,7 @@ import * as sdk from '@mwa.js/sdk';
 import type { MaxPlatform, MaxWebApp } from '@mwa.js/sdk';
 import { ActionResult, createActions, type Action, type ManagerState } from './actions.js';
 import { createMockWebApp } from './mock.js';
+import { diagnostic, hideSpoilers, spoiler } from './spoiler.js';
 import './style.css';
 
 const element = <T extends HTMLElement = HTMLElement>(id: string) =>
@@ -15,7 +16,6 @@ let dispose: (() => void) | undefined;
 let stopBack: (() => void) | undefined;
 let generation = 0;
 let clicks = 0;
-const logs: string[] = [];
 const busy = new Set<string>();
 let managers: ManagerState = {};
 const pendingManagers = new WeakMap<MaxWebApp, Map<string, Promise<unknown>>>();
@@ -27,7 +27,7 @@ let operations: {
 }[] = [];
 
 type ResultState = 'pending' | 'success' | 'cancelled' | 'error';
-type WriteResult = (text: string, state: ResultState) => void;
+type WriteResult = (message: string, state: ResultState, secret?: string) => void;
 
 function createResultCard(section: HTMLElement) {
   const template = element<HTMLTemplateElement>('result-card-template');
@@ -52,9 +52,10 @@ function createResultCard(section: HTMLElement) {
     clear,
     start(): WriteResult {
       const current = ++revision;
-      return (message, state) => {
+      return (message, state, secret) => {
         if (revision !== current) return;
-        text.textContent = message;
+        text.replaceChildren(message);
+        if (secret !== undefined) text.append(spoiler('значение', secret));
         output.dataset.state = state;
         clearButton.setAttribute('aria-disabled', 'false');
       };
@@ -73,6 +74,8 @@ function resultCard(id: string) {
 
 function actionLabel(id: string) {
   const control = element(id);
+  if (control.closest('.method-actions')) return id;
+  if (id === 'refresh') return sdk.viewport.isMounted() ? 'viewport.refresh' : 'viewport.mount';
   const label = control instanceof HTMLInputElement ? control.labels?.[0]?.textContent : control.textContent;
   return label?.replace(/\s+/g, ' ').trim() || id;
 }
@@ -88,10 +91,12 @@ function format(value: unknown): string {
 
 function log(name: string, value: unknown, state: ResultState = 'success') {
   const title = state === 'error' ? ' · Ошибка' : state === 'cancelled' ? ' · Отменено' : '';
-  const line = `${new Date().toLocaleTimeString()} · ${name}${title}\n${format(value)}`;
-  logs.unshift(line);
-  logs.splice(50);
-  element('journal').textContent = logs.join('\n\n');
+  const entry = document.createElement('span');
+  entry.append(`${new Date().toLocaleTimeString()} · ${name}${title}\n`);
+  entry.append(diagnostic(value === undefined ? 'Команда отправлена' : value, name.startsWith('SecureStorage.')));
+  const journal = element('journal');
+  journal.prepend(entry);
+  if (journal.childElementCount > 50) journal.lastElementChild!.remove();
 }
 
 function clientErrorCode(value: unknown): string | undefined {
@@ -110,7 +115,7 @@ function report(label: string, write: WriteResult, value: unknown, failed = fals
     write('Отменено' + (code ? ` · ${code}` : ''), 'cancelled');
     log(label, value, 'cancelled');
   } else if (failed) {
-    write(`Ошибка: ${code ?? (value instanceof Error ? value.message : format(value))}`, 'error');
+    write(`Ошибка: ${code ?? (value instanceof Error ? value.message : 'Не удалось выполнить команду')}`, 'error');
     log(label, value, 'error');
   } else {
     const text = value instanceof ActionResult
@@ -118,7 +123,7 @@ function report(label: string, write: WriteResult, value: unknown, failed = fals
       : status === 'shared'
         ? 'Отправлено'
         : status === 'downloading' ? 'Загрузка началась' : format(value);
-    write(text, 'success');
+    write(text, 'success', value instanceof ActionResult ? value.secret : undefined);
     log(label, value instanceof ActionResult ? value.data ?? value.text : value);
   }
 }
@@ -143,7 +148,7 @@ function refresh() {
     isMWA: sdk.isMWA(),
     mock: mockMode,
   };
-  element('state').textContent = format(app ? {
+  element('state').replaceChildren(diagnostic(app ? {
     ...environment,
     platform: app.platform,
     version: app.version,
@@ -156,24 +161,26 @@ function refresh() {
       nfcAvailable: mock.state.nfcAvailable,
       nfcEnabled: mock.state.nfcEnabled,
     },
-  } : environment);
+  } : environment));
   element<HTMLButtonElement>('refresh').disabled = !sdk.viewport.isSupported() || busy.has('refresh');
   element<HTMLButtonElement>('back-mock').disabled = !sdk.backButton.isVisible() || busy.has('back-mock');
   element<HTMLButtonElement>('cleanup').disabled = !app;
   element<HTMLButtonElement>('check-support').disabled = !app;
 }
 
-function runAction(id: string, action: () => unknown, session: number) {
+function runAction(id: string, action: Action['run'], session: number) {
   const manager = id.split('.')[0];
   if (!app || (manager !== 'BiometricManager' && manager !== 'PermissionsManager' && manager !== 'NfcManager')) {
-    return action();
+    return action(read);
   }
 
   // The Bridge facade is shared, so a new session must not join its previous pending init.
   const pending = pendingManagers.get(app) ?? new Map<string, Promise<unknown>>();
   pendingManagers.set(app, pending);
   const previous = pending.get(manager);
-  const execute = () => session === generation ? action() : undefined;
+  const fields = element(id).closest('section')!.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select');
+  const values = new Map(Array.from(fields, field => [field.id, field.value]));
+  const execute = () => session === generation ? action(name => values.get(name)!) : undefined;
   const result = previous ? previous.then(execute, execute) : Promise.resolve().then(execute);
   pending.set(manager, result);
   const release = () => {
@@ -183,7 +190,7 @@ function runAction(id: string, action: () => unknown, session: number) {
   return result;
 }
 
-async function run(id: string, action: () => unknown) {
+async function run(id: string, action: Action['run']) {
   if (busy.has(id)) return;
   const session = generation;
   const label = actionLabel(id);
@@ -231,6 +238,15 @@ function cleanup() {
   busy.clear();
   managers = {};
   for (const card of cards.values()) card.clear();
+  for (const entry of Array.from(element('journal').children)) {
+    if (entry.querySelector('.spoiler')) entry.remove();
+  }
+  if (app) {
+    for (const id of ['token', 'secure-value']) {
+      const input = element<HTMLInputElement>(id);
+      input.value = input.defaultValue;
+    }
+  }
   const stop = dispose;
   dispose = undefined;
   app = undefined;
@@ -256,7 +272,7 @@ function renderActions(webApp: MaxWebApp) {
   }
   const methods = element<HTMLSelectElement>('method');
   methods.replaceChildren();
-  const actions = Object.entries(createActions(webApp, managers, read, subscribe, unsubscribe)) as [MaxMethod, Action][];
+  const actions = Object.entries(createActions(webApp, managers, read, subscribe, unsubscribe, mockMode)) as [MaxMethod, Action][];
   operations = actions.map(([path, action]) => {
     const row = document.createElement('div');
     row.className = 'action';
@@ -302,7 +318,7 @@ function connect() {
     element('mock-link').hidden = true;
     element('platform').textContent = [launch?.platform, launch?.version].filter(Boolean).join(' · ') || '—';
     element('user').textContent = sdk.initData.unsafe()?.user?.first_name ?? '—';
-    element('launch').textContent = format(launch ?? null);
+    element('launch').replaceChildren(diagnostic(launch));
     renderActions(candidate);
 
     if (sdk.backButton.isSupported()) {
@@ -353,8 +369,7 @@ element('check-support').onclick = () => {
   });
 };
 element('clear-journal').onclick = () => {
-  logs.length = 0;
-  element('journal').textContent = '';
+  element('journal').replaceChildren();
 };
 element('back-mock').hidden = !mockMode;
 element('back-mock').onclick = () => {
@@ -401,11 +416,28 @@ for (const [id, key] of [
   control.onchange = () => {
     if (!mock) return;
     mock.state[key] = control.checked;
+    if (key === 'biometricAvailable') delete managers.biometric;
+    else if (key === 'cameraAvailable' || key === 'micAvailable') delete managers.permissions;
+    else delete managers.nfc;
     reportResult(id, control.checked ? 'Да' : 'Нет');
     refresh();
   };
 }
+document.querySelectorAll<HTMLAnchorElement>('nav a[href^="#"]').forEach(link => {
+  link.onclick = event => {
+    // MAX keeps the launch parameters in the URL fragment, including across reloads.
+    event.preventDefault();
+    const section = element(link.hash.slice(1));
+    section.tabIndex = -1;
+    section.focus({ preventScroll: true });
+    section.scrollIntoView();
+  };
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) hideSpoilers();
+});
 window.addEventListener('pagehide', event => {
+  hideSpoilers();
   if (!event.persisted) cleanup();
 });
 refresh();

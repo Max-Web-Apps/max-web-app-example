@@ -107,9 +107,19 @@ test('complete client demo covers methods, managers, profiles and cleanup', asyn
   await page.locator('#secure-key').fill(secureKey);
   await page.locator('#secure-value').fill(secureValue);
   await click('SecureStorage.setItem');
-  await expect(result('secure')).toHaveText(`Записано: «${secureKey}» = «${secureValue}».`);
+  const secure = result('secure');
+  await expect(secure).toHaveText(`Записано: «${secureKey}» =`);
+  await expect(page.locator('#journal')).toContainText('SecureStorage.setItem');
+  await expect(page.locator('#journal')).toContainText('DeviceStorage.setItem');
+  await expect(page.locator('#journal')).not.toContainText(secureValue);
+  const reveal = secure.locator('.spoiler');
+  await reveal.press('Enter');
+  await expect(secure).toContainText(secureValue);
   await click('SecureStorage.getItem');
-  await expect(result('secure')).toHaveText(`Прочитано: «${secureKey}» = «${secureValue}».`);
+  await expect(secure).toHaveText(`Прочитано: «${secureKey}» =`);
+  await expect(reveal).toHaveAttribute('aria-expanded', 'false');
+  await reveal.click();
+  await expect(secure).toContainText(secureValue);
   await expect(device).toHaveText(`Удалён ключ «${deviceKey}».`);
   await page.locator('#device .clear-result').click();
   await expect(device).toHaveText('Пусто');
@@ -132,9 +142,11 @@ test('complete client demo covers methods, managers, profiles and cleanup', asyn
     'Биометрический токен сохранён.',
   );
   await click('BiometricManager.authenticate');
-  await expect(result('biometric')).toHaveText(
-    'Биометрическая аутентификация пройдена.',
-  );
+  await expect(result('biometric')).toContainText('Биометрическая аутентификация пройдена.');
+  await expect(result('biometric').locator('.spoiler')).toHaveAttribute('aria-expanded', 'false');
+  await page.locator('#biometric-available').uncheck();
+  await expect(button('BiometricManager.requestAccess')).toBeDisabled();
+  await expect(button('BiometricManager.authenticate')).toBeDisabled();
 
   await click('PermissionsManager.init');
   await expect(result('permissions-section')).toHaveText(
@@ -195,4 +207,46 @@ test('complete client demo covers methods, managers, profiles and cleanup', asyn
       (url) => url.includes('/api/validate') || url.includes('max-web-app.js'),
     ),
   ).toBe(false);
+});
+
+test('secret values stay out of HTML until revealed, and are hidden on page exit and removed on cleanup', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/max-web-app-example/?mock=1');
+  const token = 'sample-private-<b>token</b>';
+  const click = (id: string) => page.locator(`[id="${id}"]`).click();
+  await page.locator('#token').fill(token);
+  for (const method of ['init', 'requestAccess', 'updateBiometricToken', 'authenticate']) {
+    await click(`BiometricManager.${method}`);
+  }
+  const biometric = page.locator('#biometric .spoiler');
+  await expect(biometric).toBeVisible();
+  await expect(biometric).toHaveCSS('animation-name', 'none');
+  await click('requestContact');
+  const phone = page.locator('#contact .spoiler');
+  await expect(phone).toBeVisible();
+  await click('inspect');
+  await page.locator('#journal-section summary').click();
+  const history = page.locator('#journal');
+  for (const secret of [token, '+70000000000', 'query_id=mock']) {
+    expect(await page.content()).not.toContain(secret);
+  }
+  await biometric.click();
+  await expect(biometric).toHaveText(token);
+  await expect(biometric.locator('b')).toHaveCount(0);
+  await expect(history).not.toContainText(token);
+  const logged = history.getByTitle('Показать или скрыть: token');
+  await logged.press('Space');
+  await expect(logged).toHaveText(token);
+  await phone.click();
+  await expect(phone).toHaveText('+70000000000');
+  await phone.click();
+  await expect(phone).toBeEmpty();
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+  await expect(page.locator('.spoiler[aria-expanded=true]')).toHaveCount(0);
+  await expect(history).not.toContainText(token);
+  await click('cleanup');
+  await expect(page.locator('.spoiler')).toHaveCount(0);
+  await expect(history).not.toContainText('BiometricManager.authenticate');
+  await expect(history).not.toContainText('requestContact');
+  await expect(history).toContainText('BiometricManager.init');
 });
